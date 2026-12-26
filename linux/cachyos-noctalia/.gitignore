@@ -1,0 +1,6 @@
+backups/
+*.bak
+*.bak.*
+settings.toml
+secrets.env
+*.key

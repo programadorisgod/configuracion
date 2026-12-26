@@ -25,7 +25,8 @@ configuracion/
 └── linux/
     ├── haswell-optimization/       # Optimizaciones de video VA-API, Zen Browser y PipeWire
     ├── perf-kit/                   # Suite CLI para optimización de kernel, ZRAM y planificador BPF
-    ├── omarchy-hyde-blue/          # Dotfiles de escritorio Wayland (Hyprland, Waybar, temas)
+    ├── cachyos-noctalia/           # Entorno activo (CachyOS + Hyprland Lua + Noctalia Opción C)
+    ├── omarchy-hyde-blue/          # Archivo legacy (Waybar, Walker, Omarchy)
     └── README.md                   # Índice técnico de configuraciones para Linux
 ```
 

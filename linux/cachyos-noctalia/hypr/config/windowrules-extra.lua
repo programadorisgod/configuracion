@@ -1,7 +1,7 @@
--- Reglas de ventanas flotantes híbridas (portadas desde omarchy-hyde-blue para Hyprland 0.57 Lua)
+-- Reglas de ventanas flotantes híbridas para CachyOS + Hyprland 0.57 Lua
 
 hl.window_rule({
-    name   = "nusa-floating-terminal",
+    name   = "floating-terminal",
     match  = { class = "^(floating-term)$" },
     float  = true,
     center = true,
@@ -9,7 +9,7 @@ hl.window_rule({
 })
 
 hl.window_rule({
-    name   = "nusa-floating-file-managers",
+    name   = "floating-file-managers",
     match  = { class = "^(org\\.gnome\\.Nautilus|nautilus|thunar)$" },
     float  = true,
     center = true,
@@ -17,7 +17,7 @@ hl.window_rule({
 })
 
 hl.window_rule({
-    name   = "nusa-floating-dialogs",
+    name   = "floating-dialogs",
     match  = { class = "^(pavucontrol|org\\.pulseaudio\\.pavucontrol|blueman-manager|nm-connection-editor|org\\.gnome\\.Calculator|qalculate-gtk)$" },
     float  = true,
     center = true,
@@ -25,17 +25,17 @@ hl.window_rule({
 })
 
 hl.window_rule({
-    name   = "nusa-floating-media-viewers",
+    name   = "floating-media-viewers",
     match  = { class = "^(imv|eog|org\\.gnome\\.Loupe|mpv|vlc)$" },
     float  = true,
     center = true,
     size   = { 960, 600 },
 })
 
--- Animación nativa de compositor para Nusa Notch (60 FPS GPU, 0% CPU en reposo)
+-- Animación nativa GPU para Nux (60 FPS, 0% CPU en reposo)
 hl.layer_rule({
-    name      = "nusa-notch-expanded-motion",
-    match     = { namespace = "^noctalia-plugin:programadorisgod/nusa-notch:notch_expanded$" },
+    name      = "nux-expanded-motion",
+    match     = { namespace = "^noctalia-plugin:programadorisgod/nux:notch_expanded$" },
     no_anim   = false,
     animation = "slide top",
 })
