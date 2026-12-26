@@ -16,6 +16,16 @@ local SHELF_FILE = STATE_DIR .. "/shelf.json"
 local FOCUS_FILE = STATE_DIR .. "/focus-history.json"
 local WEATHER_CACHE = STATE_DIR .. "/weather-cache.json"
 local FX_CACHE = STATE_DIR .. "/fx-cache.json"
+local GCAL_CACHE = STATE_DIR .. "/gcal-cache.json"
+local RUNTIME_DIR = noctalia.getenv("XDG_RUNTIME_DIR") or "/tmp"
+
+local function fmtLiters(ml)
+  local v = tonumber(ml) or 0
+  if v % 100 == 0 then
+    return string.format("%.1f", v / 1000)
+  end
+  return string.format("%.2f", v / 1000)
+end
 
 local function todayKey()
   return os.date("%Y-%m-%d")
@@ -77,8 +87,12 @@ local function publishPrefs()
   noctalia.state.set("cfg_notch_glass", prefVal("notch_glass", false) == true)
   noctalia.state.set("cfg_mascot", prefVal("enable_mascot", false) == true)
   noctalia.state.set("cfg_hide_fullscreen", prefVal("hide_on_fullscreen", true) ~= false)
-  noctalia.state.set("cfg_widget_a", tostring(prefVal("widget_slot_a", "week")))
-  noctalia.state.set("cfg_widget_b", tostring(prefVal("widget_slot_b", "water")))
+  local wa = tostring(prefVal("widget_slot_a", "system"))
+  local wb = tostring(prefVal("widget_slot_b", "water"))
+  if wa == "week" then wa = "system" end
+  if wb == "week" then wb = "system" end
+  noctalia.state.set("cfg_widget_a", wa)
+  noctalia.state.set("cfg_widget_b", wb)
   noctalia.state.set("cfg_focus_min", tonumber(prefVal("focus_minutes", 25)) or 25)
   noctalia.state.set("cfg_short_min", tonumber(prefVal("short_break_minutes", 5)) or 5)
   noctalia.state.set("cfg_long_min", tonumber(prefVal("long_break_minutes", 15)) or 15)
@@ -198,6 +212,7 @@ local function sendWaterReminder(isTest)
     body = string.format("Rellena tu termo (%d ml) antes de la próxima toma.", bMax)
     actions = {
       { id = "refill", label = "Rellené el termo" },
+      { id = "refill_drink", label = string.format("Rellené + %d ml", sip) },
       { id = "snooze", label = "+10 min" },
     }
     bumpNotchCmd("notify:Termo vacío · rellena")
@@ -206,11 +221,18 @@ local function sendWaterReminder(isTest)
     body = string.format("Termo: %d/%d ml (%d toma%s restante%s). Hoy: %d/%d ml",
       bRem, bMax, sipsLeft, sipsLeft == 1 and "" or "s", sipsLeft == 1 and "" or "s",
       water.ml or 0, waterGoal())
-    actions = {
-      { id = "drink", label = "Tomé agua" },
-      { id = "refill", label = "Rellené el termo" },
-      { id = "snooze", label = "+10 min" },
-    }
+    if sipsLeft <= 1 then
+      actions = {
+        { id = "drink", label = string.format("Tomé %d ml", sip) },
+        { id = "refill", label = "Rellené el termo" },
+        { id = "snooze", label = "+10 min" },
+      }
+    else
+      actions = {
+        { id = "drink", label = string.format("Tomé %d ml", sip) },
+        { id = "snooze", label = "+10 min" },
+      }
+    end
     bumpNotchCmd("notify:Toma " .. tostring(sip) .. " ml")
   end
 
@@ -245,10 +267,16 @@ local function addWater(delta)
     noctalia.notify("Nusa · ¡Meta lograda!", string.format("%d / %d ml hoy. ¡Bien ahí!", water.ml, goal))
     bumpNotchCmd("notify:Meta agua lograda")
   elseif (water.bottle_remaining_ml or 0) < sipSize() then
-    noctalia.notify("Nusa · Rellena tu termo", string.format("Tu termo (%d ml) ya quedó listo para recargar.", bottleSize()), {
-      actions = { { id = "refill", label = "Rellené el termo" } },
+    noctalia.notify("Nusa · Rellena tu termo", string.format("Tu termo (%d ml) quedó vacío. Hoy: %d/%d ml.", bottleSize(), water.ml, goal), {
+      actions = {
+        { id = "refill", label = "Rellené el termo" },
+        { id = "snooze", label = "+10 min" },
+      },
       onAction = "onWaterAction",
     })
+    bumpNotchCmd(string.format("notify:+%d ml · rellena termo", amount))
+  else
+    bumpNotchCmd(string.format("notify:+%d ml · %sL hoy", amount, fmtLiters(water.ml)))
   end
 end
 
@@ -291,6 +319,9 @@ function onWaterAction(actionId, _ctx)
     addWater(sipSize())
   elseif actionId == "refill" then
     refillBottle()
+  elseif actionId == "refill_drink" then
+    refillBottle()
+    addWater(sipSize())
   elseif actionId == "snooze" then
     scheduleNextWaterReminder(10 * 60)
     bumpNotchCmd("notify:Agua pospuesta 10m")
@@ -304,13 +335,14 @@ local function publishTodos()
   noctalia.state.set("todos_json", noctalia.json.encode(todos) or "[]")
 end
 
-local function addTodo(text)
+local function addTodo(text, dueDate)
   local clean = noctalia.string.trim(text or "")
   if clean == "" then
     return
   end
   local newId = tostring(os.time()) .. "-" .. tostring(math.random(100, 999))
-  table.insert(todos, 1, { id = newId, text = clean, done = false })
+  local dd = (dueDate and dueDate:match("^%d%d%d%d%-%d%d%-%d%d$")) and dueDate or todayKey()
+  table.insert(todos, 1, { id = newId, text = clean, done = false, due_date = dd })
   noctalia.state.set("last_todo_id", newId)
   saveJson(TODO_FILE, todos)
   publishTodos()
@@ -792,6 +824,263 @@ local function fetchFxRates(force)
   end)
 end
 
+-- ── Telemetría Sistema (CPU/RAM/Disco/Red) para widget `system` ──────────────
+local lastSysPoll = 0
+local prevNetIface, prevNetRx, prevNetTx, prevNetTs = "", 0, 0, 0
+local prevCpuTot, prevCpuIdle = 0, 0
+
+local function pollSystem(force)
+  local now = os.time()
+  if not force and (now - lastSysPoll) < 3 then return end
+  lastSysPoll = now
+  noctalia.runAsync({ "bash", "-c", [[
+    cpu_c=0; acpi_c=0; gpu_c=0
+    for d in /sys/class/hwmon/hwmon*; do
+      n=$(cat "$d/name" 2>/dev/null || echo "")
+      t=$(cat "$d/temp1_input" 2>/dev/null || echo "0")
+      tc=$((t / 1000))
+      if [ "$n" = "coretemp" ] || [ "$n" = "k10temp" ]; then cpu_c=$tc
+      elif [ "$n" = "acpitz" ]; then acpi_c=$tc
+      elif [ "$n" = "amdgpu" ] || [ "$n" = "nouveau" ]; then gpu_c=$tc; fi
+    done
+    read -r _ u ni sy id io ir si st _ < /proc/stat
+    c_tot=$((u + ni + sy + id + io + ir + si + st))
+    c_idle=$((id + io))
+    mem_tot=$(awk '/MemTotal:/ {print $2}' /proc/meminfo)
+    mem_av=$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)
+    mem_used=$((mem_tot - mem_av))
+    load1=$(awk '{print $1}' /proc/loadavg)
+    read -r d_tot d_used d_pct < <(df -BG / | awk 'NR==2 {gsub("G","",$2); gsub("G","",$3); gsub("%","",$5); print $2, $3, $5}')
+    iface=$(ip -o -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')
+    rx=0; tx=0
+    if [ -n "$iface" ] && [ -r "/sys/class/net/$iface/statistics/rx_bytes" ]; then
+      rx=$(cat "/sys/class/net/$iface/statistics/rx_bytes" 2>/dev/null || echo 0)
+      tx=$(cat "/sys/class/net/$iface/statistics/tx_bytes" 2>/dev/null || echo 0)
+    else
+      iface="offline"
+    fi
+    printf '{"cpu_c":%d,"acpi_c":%d,"gpu_c":%d,"cpu_tot":%s,"cpu_idle":%s,"ram_used_mb":%d,"ram_total_mb":%d,"load1":"%s","disk_used_g":%d,"disk_total_g":%d,"disk_pct":%d,"net_iface":"%s","net_rx":%s,"net_tx":%s}\n' \
+      "$cpu_c" "$acpi_c" "$gpu_c" "$c_tot" "$c_idle" "$((mem_used / 1024))" "$((mem_tot / 1024))" "$load1" \
+      "${d_used:-0}" "${d_tot:-0}" "${d_pct:-0}" "$iface" "$rx" "$tx"
+  ]] }, function(res)
+    if res.exitCode == 0 and res.stdout ~= "" then
+      local parsed = noctalia.json.decode(noctalia.string.trim(res.stdout))
+      if type(parsed) == "table" then
+        local cTot = tonumber(parsed.cpu_tot) or 0
+        local cIdle = tonumber(parsed.cpu_idle) or 0
+        local cpuPct = 0
+        if prevCpuTot > 0 and cTot > prevCpuTot and cIdle >= prevCpuIdle then
+          local dtC = cTot - prevCpuTot
+          local diC = cIdle - prevCpuIdle
+          cpuPct = math.max(0, math.min(100, math.floor(((dtC - diC) / dtC) * 100 + 0.5)))
+        end
+        prevCpuTot, prevCpuIdle = cTot, cIdle
+        parsed.cpu_pct = cpuPct
+        local ts = os.time()
+        local iface = tostring(parsed.net_iface or "offline")
+        local rx = tonumber(parsed.net_rx) or 0
+        local tx = tonumber(parsed.net_tx) or 0
+        local rxKbs, txKbs = 0, 0
+        if prevNetIface == iface and prevNetTs > 0 and ts > prevNetTs and rx >= prevNetRx and tx >= prevNetTx then
+          local dt = ts - prevNetTs
+          rxKbs = (rx - prevNetRx) / 1024 / dt
+          txKbs = (tx - prevNetTx) / 1024 / dt
+        end
+        prevNetIface, prevNetRx, prevNetTx, prevNetTs = iface, rx, tx, ts
+        parsed.net_rx_kbs = math.floor(rxKbs + 0.5)
+        parsed.net_tx_kbs = math.floor(txKbs + 0.5)
+        noctalia.state.set("sys_json", noctalia.json.encode(parsed) or "{}")
+      end
+    end
+  end)
+end
+
+-- ── Google Calendar (.ics privado en Secret Service, cero argv plano) ────────
+local gcalEvents = {}
+local lastGcalFetch = 0
+
+local function publishGcalCache()
+  noctalia.state.set("gcal_events_json", noctalia.json.encode(gcalEvents) or "[]")
+end
+
+local function unescapeIcs(s)
+  return tostring(s or "")
+    :gsub("\\n", " ")
+    :gsub("\\,", ",")
+    :gsub("\\;", ";")
+    :gsub("\\\\", "\\")
+end
+
+local function parseIcsDateTime(raw)
+  local v = tostring(raw or ""):gsub("%s+$", "")
+  local y, m, d, hh, mm, ss, z = v:match("^(%d%d%d%d)(%d%d)(%d%d)T(%d%d)(%d%d)(%d%d)(Z?)$")
+  if y then
+    if z == "Z" then
+      local localT = os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = tonumber(hh), min = tonumber(mm), sec = tonumber(ss) })
+      local nowT = os.time()
+      local off = os.difftime(nowT, os.time(os.date("!*t", nowT)))
+      local adj = os.date("*t", localT + off)
+      return string.format("%04d-%02d-%02d", adj.year, adj.month, adj.day), string.format("%02d:%02d", adj.hour, adj.min), false
+    end
+    return string.format("%s-%s-%s", y, m, d), string.format("%s:%s", hh, mm), false
+  end
+  local dy, dm, dd = v:match("^(%d%d%d%d)(%d%d)(%d%d)")
+  if dy then
+    return string.format("%s-%s-%s", dy, dm, dd), "Todo el día", true
+  end
+  return nil
+end
+
+local function parseIcs(text)
+  local unfolded = tostring(text or ""):gsub("\r\n", "\n"):gsub("\n[ \t]", "")
+  local out = {}
+  local inEvt = false
+  local cur = {}
+  local nowT = os.time()
+  local minDate = os.date("%Y-%m-%d", nowT - 40 * 86400)
+  local maxDate = os.date("%Y-%m-%d", nowT + 120 * 86400)
+
+  for line in unfolded:gmatch("[^\n]+") do
+    if line == "BEGIN:VEVENT" then
+      inEvt = true
+      cur = {}
+    elseif line == "END:VEVENT" and inEvt then
+      inEvt = false
+      if cur.date and cur.summary and cur.date >= minDate and cur.date <= maxDate then
+        table.insert(out, cur)
+      end
+      cur = {}
+    elseif inEvt then
+      local k, v = line:match("^([^:]+):(.*)$")
+      if k and v then
+        local baseKey = k:match("^([^;]+)") or k
+        if baseKey == "DTSTART" then
+          local dt, tm, allDay = parseIcsDateTime(v)
+          if dt then cur.date = dt; cur.time = tm; cur.all_day = allDay end
+        elseif baseKey == "SUMMARY" then
+          cur.summary = noctalia.string.trim(unescapeIcs(v))
+        elseif baseKey == "LOCATION" then
+          cur.location = noctalia.string.trim(unescapeIcs(v))
+        end
+      end
+    end
+  end
+
+  table.sort(out, function(a, b)
+    if a.date ~= b.date then return a.date < b.date end
+    return tostring(a.time or "") < tostring(b.time or "")
+  end)
+  return out
+end
+
+local function refreshGcalStatus()
+  noctalia.runAsync({ "secret-tool", "lookup", "service", "nusa-notch", "key", "google_calendar_ics_url" }, function(res)
+    local hasKey = (res.exitCode == 0 and noctalia.string.trim(res.stdout or "") ~= "")
+    local hasCfg = (noctalia.string.trim(tostring(noctalia.getConfig("google_calendar_ics_url") or "")) ~= "")
+    noctalia.state.set("gcal_configured", hasKey or hasCfg)
+    if hasKey or hasCfg then
+      noctalia.state.set("gcal_status", string.format("ICS listo · %d eventos", #gcalEvents))
+    else
+      noctalia.state.set("gcal_status", "Sin URL .ics configurada")
+    end
+  end)
+end
+
+local function fetchGoogleCalendar(force)
+  if prefVal("enable_google_calendar", false) ~= true then return end
+  local now = os.time()
+  if not force and (now - lastGcalFetch) < 1800 then return end
+  lastGcalFetch = now
+
+  noctalia.state.set("gcal_status", "Sincronizando…")
+  noctalia.runAsync({ "bash", "-c", [[
+    url=$(secret-tool lookup service nusa-notch key google_calendar_ics_url 2>/dev/null || true)
+    if [ -z "$url" ]; then exit 44; fi
+    case "$url" in
+      https://*|http://*) ;;
+      *) exit 45 ;;
+    esac
+    printf 'url = "%s"\n' "$(printf '%s' "$url" | sed 's/\\/\\\\/g; s/"/\\"/g')" | curl -fsSL --max-time 15 -K -
+  ]] }, function(res)
+    if res.exitCode == 44 then
+      local fallbackUrl = noctalia.string.trim(tostring(noctalia.getConfig("google_calendar_ics_url") or ""))
+      if fallbackUrl == "" then
+        noctalia.state.set("gcal_configured", false)
+        noctalia.state.set("gcal_status", "Sin URL .ics configurada")
+        return
+      end
+      noctalia.http({ url = fallbackUrl, method = "GET" }, function(resp)
+        if resp.ok and resp.status == 200 and resp.body and resp.body:find("BEGIN:VCALENDAR", 1, true) then
+          gcalEvents = parseIcs(resp.body)
+          saveJson(GCAL_CACHE, { updated_at = os.date("%H:%M"), events = gcalEvents })
+          publishGcalCache()
+          noctalia.state.set("gcal_configured", true)
+          noctalia.state.set("gcal_last_sync", os.date("%H:%M"))
+          noctalia.state.set("gcal_status", string.format("OK %s · %d eventos", os.date("%H:%M"), #gcalEvents))
+        else
+          noctalia.state.set("gcal_status", "Error descargando .ics")
+        end
+      end)
+      return
+    elseif res.exitCode ~= 0 then
+      noctalia.state.set("gcal_status", "Error descargando .ics (" .. tostring(res.exitCode) .. ")")
+      return
+    end
+    local body = tostring(res.stdout or "")
+    if not body:find("BEGIN:VCALENDAR", 1, true) then
+      noctalia.state.set("gcal_status", "Respuesta .ics inválida")
+      return
+    end
+    gcalEvents = parseIcs(body)
+    saveJson(GCAL_CACHE, { updated_at = os.date("%H:%M"), events = gcalEvents })
+    publishGcalCache()
+    noctalia.state.set("gcal_configured", true)
+    noctalia.state.set("gcal_last_sync", os.date("%H:%M"))
+    noctalia.state.set("gcal_status", string.format("OK %s · %d eventos", os.date("%H:%M"), #gcalEvents))
+  end)
+end
+
+local function saveGcalIcsFromFile(tmpPath)
+  noctalia.runAsync({ "bash", "-c", [[
+    f="$1"
+    if [ ! -r "$f" ]; then echo "missing"; exit 1; fi
+    url=$(tr -d '\r\n' < "$f")
+    dd if=/dev/zero of="$f" bs=1 count="$(wc -c < "$f")" conv=notrunc status=none 2>/dev/null || true
+    rm -f "$f"
+    case "$url" in
+      https://*|http://*) ;;
+      *) echo "invalid_url"; exit 2 ;;
+    esac
+    printf '%s' "$url" | secret-tool store --label="Nusa Google Calendar ICS" service nusa-notch key google_calendar_ics_url
+  ]], "_", tostring(tmpPath or "") }, function(res)
+    if res.exitCode == 0 then
+      prefs["enable_google_calendar"] = true
+      saveJson(PREFS_FILE, prefs)
+      publishPrefs()
+      noctalia.state.set("gcal_configured", true)
+      noctalia.state.set("gcal_status", "URL guardada cifrada. Sincronizando…")
+      fetchGoogleCalendar(true)
+    elseif res.exitCode == 2 then
+      noctalia.state.set("gcal_status", "URL inválida (usa https://…basic.ics)")
+    else
+      noctalia.state.set("gcal_status", "Error guardando en Secret Service")
+    end
+  end)
+end
+
+local function clearGcalIcs()
+  noctalia.runAsync({ "secret-tool", "clear", "service", "nusa-notch", "key", "google_calendar_ics_url" }, function()
+    gcalEvents = {}
+    saveJson(GCAL_CACHE, { updated_at = "", events = {} })
+    publishGcalCache()
+    prefs["enable_google_calendar"] = false
+    saveJson(PREFS_FILE, prefs)
+    publishPrefs()
+    noctalia.state.set("gcal_configured", false)
+    noctalia.state.set("gcal_status", "URL .ics eliminada")
+  end)
+end
+
 -- ── Tick & IPC ───────────────────────────────────────────────────────────────
 local function boot()
   ensureDir()
@@ -805,10 +1094,23 @@ local function boot()
   if cw then noctalia.state.set("weather_json", noctalia.json.encode(cw) or "{}") end
   local cf = loadJson(FX_CACHE, nil)
   if cf then noctalia.state.set("fx_json", noctalia.json.encode(cf) or "{}") end
+  local cg = loadJson(GCAL_CACHE, nil)
+  if cg and type(cg.events) == "table" then
+    gcalEvents = cg.events
+    publishGcalCache()
+    if cg.updated_at and cg.updated_at ~= "" then
+      noctalia.state.set("gcal_last_sync", tostring(cg.updated_at))
+    end
+  else
+    publishGcalCache()
+  end
   fetchWeather(true)
   fetchFxRates(false)
   pollMedia(true)
   pollBattery()
+  pollSystem(true)
+  refreshGcalStatus()
+  fetchGoogleCalendar(true)
   noctalia.layer.show("notch_pill")
 end
 
@@ -868,10 +1170,12 @@ function update()
 
   pollMedia(false)
   pollBattery()
+  pollSystem(false)
   pollFullscreen()
   pollHoverBounds()
   fetchWeather(false)
   fetchFxRates(false)
+  fetchGoogleCalendar(false)
 end
 
 function onIpc(event, payload)
@@ -897,6 +1201,13 @@ function onIpc(event, payload)
   elseif event == "pomo-break" then
     setPomoMinutes(tonumber(payload) or (tonumber(prefVal("short_break_minutes", 5)) or 5), "short")
   elseif event == "todo-add" then addTodo(payload)
+  elseif event == "todo-add-dated" then
+    local dd, txt = tostring(payload or ""):match("^([^|]+)|(.*)$")
+    if dd and txt then addTodo(txt, dd) else addTodo(payload) end
+  elseif event == "gcal-save-file" then saveGcalIcsFromFile(payload)
+  elseif event == "gcal-clear" then clearGcalIcs()
+  elseif event == "gcal-sync" then fetchGoogleCalendar(true)
+  elseif event == "gcal-status" then refreshGcalStatus()
   elseif event == "todo-toggle" then toggleTodo(payload)
   elseif event == "todo-remove" then removeTodo(payload)
   elseif event == "todo-clear-done" then clearDoneTodos()

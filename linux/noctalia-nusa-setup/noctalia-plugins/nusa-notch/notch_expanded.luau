@@ -4,9 +4,19 @@
 
 local activeTab = tostring(noctalia.state.get("notch_tab") or "media")
 local pinned = noctalia.state.get("notch_pinned") == true
-local settingsSub = "water" -- key | water | notch
+local settingsSub = "water" -- water | gcal | key | notch
 local askMode = "ask" -- ask | translate
 local todoFilter = "pending" -- pending | done
+
+local nowInit = os.date("*t")
+local calYear = nowInit.year
+local calMonth = nowInit.month
+local calSelDate = os.date("%Y-%m-%d")
+local calDayPage = 1
+local gcalDraft = ""
+local gcalInputKey = 0
+local gcalEvents = {}
+local sysInfo = { cpu_c = 0, acpi_c = 0, gpu_c = 0, ram_used_mb = 0, ram_total_mb = 7840, load1 = "0.00" }
 
 local todoPage = 1
 local clipPage = 1
@@ -58,7 +68,11 @@ local battery = { present = false, pct = 100, status = "AC" }
 local todos = {}
 local shelf = {}
 
-local WIDGET_ORDER = { "week", "water", "focus", "clock", "battery", "moon", "countdown", "prayer" }
+local WIDGET_ORDER = { "system", "water", "focus", "clock", "battery", "moon", "countdown", "prayer" }
+
+local MONTHS_ES = { "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre" }
+local WDAYS_ES = { "Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb" }
+local WDAYS_HDR = { "L", "M", "X", "J", "V", "S", "D" }
 
 local function getHome() return noctalia.getenv("HOME") or "" end
 local function getRuntimeDir() return noctalia.getenv("XDG_RUNTIME_DIR") or "/tmp" end
@@ -115,7 +129,7 @@ local function nextWidget(cur)
       return nxt
     end
   end
-  return "week"
+  return "system"
 end
 
 local function syncState()
@@ -154,6 +168,26 @@ local function syncState()
   local sRaw = noctalia.state.get("shelf_json")
   local ps = sRaw and noctalia.json.decode(sRaw)
   shelf = type(ps) == "table" and ps or {}
+  local gcRaw = noctalia.state.get("gcal_events_json")
+  local pgc = gcRaw and noctalia.json.decode(gcRaw)
+  gcalEvents = type(pgc) == "table" and pgc or {}
+  local sysRaw = noctalia.state.get("sys_json")
+  local psys = sysRaw and noctalia.json.decode(sysRaw)
+  if type(psys) == "table" then sysInfo = psys end
+end
+
+local function saveGcalUrl()
+  local clean = noctalia.string.trim(gcalDraft or "")
+  if clean == "" then return end
+  local tmp = getRuntimeDir() .. "/.nusa-gcal-" .. tostring(os.time()) .. "-" .. tostring(math.random(10000, 99999))
+  local ok = noctalia.writeFile(tmp, clean)
+  gcalDraft = ""
+  gcalInputKey += 1
+  if ok then
+    noctalia.state.set("gcal_status", "Guardando cifrada…")
+    sendService("gcal-save-file", tmp)
+  end
+  render()
 end
 
 local function refreshClip(query)
@@ -391,31 +425,86 @@ local function renderWidgetCard(kind, cardW, slotKey)
     }),
   })
 
-  if kind == "week" then
-    local nowT = os.date("*t")
-    local wdayMon = ((nowT.wday - 2) % 7) + 1
-    local letters = { "M", "T", "W", "T", "F", "S", "S" }
-    local dayCols = {}
-    for i = 1, 7 do
-      local dayNum = nowT.day + (i - wdayMon)
-      local isToday = i == wdayMon
-      table.insert(dayCols, ui.column({ gap = 3, align = "center", width = 26 }, {
-        ui.label({ text = letters[i], fontSize = 9, color = isToday and "#38bdf8" or "#6b7280" }),
-        ui.row({ width = 22, height = 22, radius = 11, fill = isToday and "#28b6f6" or "#00000000", align = "center", justify = "center" }, {
-          ui.label({ text = tostring(dayNum > 0 and dayNum or 1), fontSize = 10, fontWeight = "bold", color = isToday and "#060608" or "#e2e8f0" }),
-        }),
-      }))
+  if kind == "system" then
+    local usedG = (tonumber(sysInfo.ram_used_mb) or 0) / 1024
+    local totG = math.max(1, (tonumber(sysInfo.ram_total_mb) or 7840) / 1024)
+    local ramPct = math.max(0, math.min(1, usedG / totG))
+    local cpuC = tonumber(sysInfo.cpu_c) or 0
+    local cpuPct = tonumber(sysInfo.cpu_pct) or 0
+    local acpiC = tonumber(sysInfo.acpi_c) or 0
+    local gpuC = tonumber(sysInfo.gpu_c) or 0
+    local secTemp = gpuC > 0 and ("GPU " .. tostring(gpuC) .. "°") or ("ACPI " .. tostring(acpiC) .. "°")
+    local cpuBar = math.max(0.04, math.min(1, cpuPct / 100))
+    local dUsed = tonumber(sysInfo.disk_used_g) or 0
+    local dTot = math.max(1, tonumber(sysInfo.disk_total_g) or 1)
+    local dPct = tonumber(sysInfo.disk_pct) or math.floor((dUsed / dTot) * 100)
+    local dBar = math.max(0.04, math.min(1, dPct / 100))
+    local netIface = tostring(sysInfo.net_iface or "offline")
+    local rxK = tonumber(sysInfo.net_rx_kbs) or 0
+    local txK = tonumber(sysInfo.net_tx_kbs) or 0
+    local function fmtRate(k)
+      if k >= 1024 then return string.format("%.1fM", k / 1024) end
+      return string.format("%dK", k)
     end
-    local pending = 0
-    for _, t in todos do if not t.done then pending += 1 end end
-    return darkCard(cardW, cardH, {
-      header,
-      ui.row({ justify = "space_between", align = "center" }, dayCols),
-      ui.row({ gap = 5, align = "center" }, {
-        ui.box({ width = 6, height = 6, radius = 3, fill = pending == 0 and "#22c55e" or "#38bdf8" }),
-        ui.label({ text = tostring(pending) .. " pendientes · clic para Todo", fontSize = 10, color = "#cbd5e1" }),
+    return ui.column({
+      width = cardW,
+      height = cardH,
+      paddingH = 10,
+      paddingV = 7,
+      gap = 4,
+      radius = 14,
+      fill = "#12151cff",
+      border = "#ffffff18",
+      borderWidth = 1,
+      justify = "space_between",
+      onClick = function() noctalia.runAsync({ "kitty", "-e", "btop" }) end,
+    }, {
+      ui.row({ height = 14, justify = "space_between", align = "center" }, {
+        ui.row({ gap = 6, align = "center" }, {
+          ui.label({ text = "SYSTEM", fontSize = 9, fontWeight = "bold", color = "#6b7280" }),
+          ui.label({ text = secTemp .. " · load " .. tostring(sysInfo.load1 or "0.0"), fontSize = 8, color = "#64748b" }),
+        }),
+        ui.button({
+          glyph = "arrows-exchange",
+          glyphSize = 10,
+          controlSize = "sm",
+          variant = "ghost",
+          tooltip = "Cambiar widget",
+          onClick = function()
+            local nxt = nextWidget(kind)
+            setPref(slotKey == "a" and "widget_slot_a" or "widget_slot_b", nxt)
+          end,
+        }),
       }),
-    }, function() activeTab = "todo"; triggerTabAnim(); render() end)
+      ui.column({ gap = 2 }, {
+        ui.row({ justify = "space_between", align = "center" }, {
+          ui.label({ text = string.format("CPU %d°C", cpuC), fontSize = 9, fontWeight = "bold", color = cpuC >= 78 and "#f87171" or "#f8fafc" }),
+          ui.label({ text = tostring(cpuPct) .. "%", fontSize = 8, color = "#94a3b8" }),
+        }),
+        ui.progress({ progress = cpuBar, height = 3, radius = 2, fill = cpuC >= 78 and "#f87171" or "#38bdf8", track = "#ffffff1c" }),
+      }),
+      ui.column({ gap = 2 }, {
+        ui.row({ justify = "space_between", align = "center" }, {
+          ui.label({ text = string.format("RAM %.1f/%.1fG", usedG, totG), fontSize = 9, fontWeight = "bold", color = "#e2e8f0" }),
+          ui.label({ text = tostring(math.floor(ramPct * 100)) .. "%", fontSize = 8, color = "#94a3b8" }),
+        }),
+        ui.progress({ progress = ramPct, height = 3, radius = 2, fill = ramPct > 0.85 and "#f59e0b" or "#a78bfa", track = "#ffffff1c" }),
+      }),
+      ui.column({ gap = 2 }, {
+        ui.row({ justify = "space_between", align = "center" }, {
+          ui.label({ text = string.format("Disco %d/%dG", dUsed, dTot), fontSize = 9, fontWeight = "bold", color = "#e2e8f0" }),
+          ui.label({ text = tostring(dPct) .. "%", fontSize = 8, color = "#94a3b8" }),
+        }),
+        ui.progress({ progress = dBar, height = 3, radius = 2, fill = dPct > 85 and "#f87171" or "#22c55e", track = "#ffffff1c" }),
+      }),
+      ui.row({ height = 14, justify = "space_between", align = "center" }, {
+        ui.row({ gap = 4, align = "center" }, {
+          ui.glyph({ name = "network", size = 10, color = netIface == "offline" and "#f87171" or "#38bdf8" }),
+          ui.label({ text = trunc(netIface, 10), fontSize = 9, color = "#cbd5e1" }),
+        }),
+        ui.label({ text = "↓" .. fmtRate(rxK) .. "  ↑" .. fmtRate(txK), fontSize = 9, fontWeight = "bold", color = "#7dd3fc" }),
+      }),
+    })
   elseif kind == "water" then
     local ratio = math.max(0, math.min(1, waterMl / math.max(1, waterGoal)))
     local bRatio = math.max(0, math.min(1, bottleRem / bottleMax))
@@ -430,7 +519,7 @@ local function renderWidgetCard(kind, cardW, slotKey)
         }),
         ui.column({ gap = 4, flexGrow = 1 }, {
           ui.label({ text = fmtLiters(waterMl) .. " L", fontSize = 20, fontWeight = "bold", color = "#f8fafc" }),
-          ui.label({ text = string.format("Termo %d/%d · Próx %s", bottleRem, bottleMax, fmtTime(nextInSec)), fontSize = 9, color = "#94a3b8" }),
+          ui.label({ text = string.format("Termo %d/%d · en %dm", bottleRem, bottleMax, math.max(0, math.floor(nextInSec / 60))), fontSize = 9, color = "#94a3b8" }),
           ui.row({ gap = 3 }, dots),
         }),
       }),
@@ -571,72 +660,76 @@ local function renderMedia(w)
         ui.button({ glyph = "player-skip-forward", glyphSize = 14, variant = "ghost", onClick = function() noctalia.runAsync("noctalia msg media next") end }),
       }),
       ui.row({ gap = 4, align = "center" }, {
-        ui.button({ glyph = "droplet", glyphSize = 12, text = string.format("%.1fL", waterMl / 1000), variant = "ghost", onClick = function() sendService("water-add", tostring(noctalia.state.get("cfg_water_sip") or 250)) end }),
+        ui.button({ glyph = "droplet", glyphSize = 12, text = fmtLiters(waterMl) .. "L", variant = "ghost", onClick = function() sendService("water-add", tostring(noctalia.state.get("cfg_water_sip") or 250)) end }),
         ui.button({ glyph = "photo", glyphSize = 12, variant = "ghost", tooltip = "Siguiente wallpaper", onClick = function() noctalia.runAsync("noctalia msg wallpaper-next") end }),
       }),
     }),
   })
 end
 
-local function renderFocus()
+local function renderFocus(w)
+  local innerW = w - 24
   local prog = math.max(0, math.min(1, 1 - (pomoRem / pomoTotal)))
   local fMin = tonumber(noctalia.state.get("cfg_focus_min")) or 25
   local sMin = tonumber(noctalia.state.get("cfg_short_min")) or 5
   local lMin = tonumber(noctalia.state.get("cfg_long_min")) or 15
   local isBreak = pomoMode ~= "focus"
   local accent = isBreak and "#22c55e" or "#f87171"
-  return ui.row({ gap = 14, align = "center", flexGrow = 1 }, {
-    ui.column({ width = 92, height = 92, radius = 46, fill = isBreak and "#0f1e15" or "#1a1116", border = pomoRunning and accent or "#ffffff2a", borderWidth = 4, align = "center", justify = "center", gap = 2 }, {
-      ui.glyph({ name = isBreak and "coffee" or "flame", size = 18, color = accent }),
+  return ui.row({ width = innerW, height = 126, paddingH = 18, gap = 22, align = "center", justify = "center" }, {
+    ui.column({ width = 94, height = 94, radius = 47, fill = isBreak and "#0f1e15" or "#1a1116", border = pomoRunning and accent or "#ffffff2a", borderWidth = 4, align = "center", justify = "center", gap = 2 }, {
+      ui.glyph({ name = isBreak and "coffee" or "flame", size = 19, color = accent }),
       ui.label({ text = isBreak and "Desc." or (pomoRunning and "Foco" or "Pausa"), fontSize = 10, color = "#e2e8f0" }),
     }),
-    ui.column({ gap = 8, flexGrow = 1 }, {
+    ui.column({ gap = 9, width = innerW - 152 }, {
       ui.row({ justify = "space_between", align = "center" }, {
-        ui.label({ text = fmtTime(pomoRem), fontSize = 28, fontWeight = "bold", color = "#f8fafc" }),
+        ui.label({ text = fmtTime(pomoRem), fontSize = 30, fontWeight = "bold", color = "#f8fafc" }),
         ui.label({ text = "Hoy: " .. tostring(pomoSessions) .. " ses.", fontSize = 11, color = "#94a3b8" }),
       }),
       ui.progress({ progress = prog, height = 5, radius = 3, fill = accent, track = "#ffffff1a" }),
-      ui.row({ gap = 6 }, {
-        ui.button({ text = pomoRunning and "Pausar" or "Iniciar", variant = "primary", onClick = function() sendService(pomoRunning and "pomo-pause" or "pomo-start", "") end }),
-        ui.button({ text = tostring(fMin) .. "m", variant = "ghost", onClick = function() sendService("pomo-start", fMin) end }),
-        ui.button({ text = tostring(sMin) .. "m", variant = "ghost", onClick = function() sendService("pomo-break", sMin) end }),
-        ui.button({ text = tostring(lMin) .. "m", variant = "ghost", onClick = function() sendService("pomo-break", lMin) end }),
+      ui.row({ gap = 6, align = "center", justify = "space_between" }, {
+        ui.row({ gap = 5, align = "center" }, {
+          ui.button({ text = pomoRunning and "Pausar" or "Iniciar", variant = "primary", onClick = function() sendService(pomoRunning and "pomo-pause" or "pomo-start", "") end }),
+          ui.button({ text = tostring(fMin) .. "m", controlSize = "sm", variant = "ghost", onClick = function() sendService("pomo-start", fMin) end }),
+          ui.button({ text = tostring(sMin) .. "m", controlSize = "sm", variant = "ghost", onClick = function() sendService("pomo-break", sMin) end }),
+          ui.button({ text = tostring(lMin) .. "m", controlSize = "sm", variant = "ghost", onClick = function() sendService("pomo-break", lMin) end }),
+        }),
         ui.button({ glyph = "refresh", glyphSize = 12, variant = "ghost", tooltip = "Reset", onClick = function() sendService("pomo-reset", fMin) end }),
       }),
     }),
   })
 end
 
-local function renderWater()
+local function renderWater(w)
+  local innerW = w - 24
   local sip = tonumber(noctalia.state.get("cfg_water_sip")) or 250
   local ratio = math.max(0, math.min(1, waterMl / math.max(1, waterGoal)))
   local pct = math.floor(ratio * 100)
   local bRatio = math.max(0, math.min(1, bottleRem / bottleMax))
   local litDots = math.floor(ratio * 8 + 0.5)
   local dots = {}
-  for i = 1, 8 do table.insert(dots, ui.box({ width = 16, height = 7, radius = 3, fill = i <= litDots and "#28b6f6" or "#222c3c" })) end
+  for i = 1, 8 do table.insert(dots, ui.box({ width = 22, height = 7, radius = 3, fill = i <= litDots and "#28b6f6" or "#222c3c" })) end
   local refillTxt = sipsLeft == 0 and "Termo vacío · ¡rellena!" or string.format("Termo %d/%d · %d toma%s · ETA %s", bottleRem, bottleMax, sipsLeft, sipsLeft == 1 and "" or "s", refillEta)
 
-  return ui.row({ gap = 12, align = "center", flexGrow = 1 }, {
-    ui.column({ gap = 6, flexGrow = 1 }, {
+  return ui.row({ width = innerW, height = 126, paddingH = 16, gap = 22, align = "center", justify = "center" }, {
+    ui.column({ gap = 7, width = innerW - 148 }, {
       ui.row({ justify = "space_between", align = "center" }, {
         ui.row({ gap = 5, align = "center" }, {
-          ui.label({ text = fmtLiters(waterMl), fontSize = 22, fontWeight = "bold", color = "#f8fafc" }),
+          ui.label({ text = fmtLiters(waterMl), fontSize = 24, fontWeight = "bold", color = "#f8fafc" }),
           ui.label({ text = string.format("/ %.1f L", waterGoal / 1000), fontSize = 11, color = "#94a3b8" }),
         }),
-        ui.label({ text = waterAuto and ("Próx: " .. fmtTime(nextInSec)) or "Auto OFF", fontSize = 10, color = waterAuto and "#38bdf8" or "#64748b" }),
+        ui.label({ text = waterAuto and string.format("Próx: %dm %02ds", math.floor(nextInSec / 60), nextInSec % 60) or "Auto OFF", fontSize = 10, color = waterAuto and "#38bdf8" or "#64748b" }),
       }),
       ui.label({ text = refillTxt, fontSize = 10, color = sipsLeft == 0 and "#fbbf24" or "#94a3b8" }),
-      ui.row({ gap = 4 }, dots),
-      ui.row({ gap = 5 }, {
+      ui.row({ gap = 4, justify = "space_between" }, dots),
+      ui.row({ gap = 6, align = "center" }, {
         ui.button({ text = "Beber +" .. sip, variant = "primary", onClick = function() sendService("water-add", sip) end }),
         ui.button({ text = "Rellenar", glyph = "droplet-plus", glyphSize = 11, variant = "ghost", onClick = function() sendService("water-refill", "") end }),
         ui.button({ glyph = waterAuto and "bell" or "bell-off", glyphSize = 12, variant = "ghost", tooltip = waterAuto and "Pausar avisos" or "Activar avisos", onClick = function() sendService("water-toggle-auto", "") end }),
         ui.button({ glyph = "arrow-back-up", glyphSize = 12, variant = "ghost", tooltip = "Deshacer", onClick = function() sendService("water-undo", "") end }),
       }),
     }),
-    ui.column({ width = 76, height = 76, radius = 38, fill = "#0c1826", border = sipsLeft == 0 and "#f59e0b" or (pct >= 100 and "#00e5ff" or "#28b6f6"), borderWidth = 4, align = "center", justify = "center", gap = 1 }, {
-      ui.label({ text = pct .. "%", fontSize = 16, fontWeight = "bold", color = "#e2f1ff" }),
+    ui.column({ width = 88, height = 88, radius = 44, fill = "#0c1826", border = sipsLeft == 0 and "#f59e0b" or (pct >= 100 and "#00e5ff" or "#28b6f6"), borderWidth = 4, align = "center", justify = "center", gap = 1 }, {
+      ui.label({ text = pct .. "%", fontSize = 18, fontWeight = "bold", color = "#e2f1ff" }),
       ui.label({ text = math.floor(bRatio * 100) .. "% termo", fontSize = 9, color = sipsLeft == 0 and "#fbbf24" or "#7dd3fc" }),
     }),
   })
@@ -712,9 +805,200 @@ local function renderTodo(cardW)
   })
 end
 
+local function daysInMonth(y, m)
+  local nextM = m + 1
+  local nextY = y
+  if nextM > 12 then nextM = 1; nextY = y + 1 end
+  local t = os.time({ year = nextY, month = nextM, day = 1, hour = 12 }) - 86400
+  return tonumber(os.date("%d", t)) or 30
+end
+
+local function renderCalendar(w)
+  local innerW = w - 24
+  local leftW = math.floor(innerW * 0.50) - 4
+  local rightW = innerW - leftW - 8
+  local todayStr = os.date("%Y-%m-%d")
+
+  -- Mapas rápidos de puntos (Todo azul, Google Calendar violeta)
+  local todoMap = {}
+  for _, t in todos do
+    local d = tostring(t.due_date or "")
+    if d == "" and not t.done then d = todayStr end
+    if d ~= "" and not t.done then
+      todoMap[d] = (todoMap[d] or 0) + 1
+    end
+  end
+  local evtMap = {}
+  for _, ev in gcalEvents do
+    local d = tostring(ev.date or "")
+    if d ~= "" then evtMap[d] = (evtMap[d] or 0) + 1 end
+  end
+
+  local firstWday = tonumber(os.date("%w", os.time({ year = calYear, month = calMonth, day = 1, hour = 12 }))) or 0
+  local monOffset = (firstWday + 6) % 7
+  local dim = daysInMonth(calYear, calMonth)
+
+  local hdrCells = {}
+  for i = 1, 7 do
+    table.insert(hdrCells, ui.row({ width = 30, height = 10, justify = "center", align = "center" }, {
+      ui.label({ text = WDAYS_HDR[i], fontSize = 8, color = "#64748b" }),
+    }))
+  end
+
+  local weekRows = {}
+  local curDay = 1 - monOffset
+  for _wk = 1, 6 do
+    local cells = {}
+    local rowHasDay = false
+    for _col = 1, 7 do
+      if curDay >= 1 and curDay <= dim then
+        rowHasDay = true
+        local dNum = curDay
+        local key = string.format("%04d-%02d-%02d", calYear, calMonth, dNum)
+        local isSel = (key == calSelDate)
+        local isToday = (key == todayStr)
+        local hasT = (todoMap[key] or 0) > 0
+        local hasE = (evtMap[key] or 0) > 0
+        local bg = isSel and "#28b6f6" or "#00000000"
+        local bdr = (not isSel and isToday) and "#38bdf8" or "#00000000"
+        local fg = isSel and "#060608" or (isToday and "#38bdf8" or "#cbd5e1")
+        local dotKids = {}
+        if hasT then table.insert(dotKids, ui.box({ width = 3, height = 3, radius = 2, fill = isSel and "#060608" or "#38bdf8" })) end
+        if hasE then table.insert(dotKids, ui.box({ width = 3, height = 3, radius = 2, fill = isSel and "#1e1b4b" or "#a78bfa" })) end
+        local cellKids = {
+          ui.label({ text = tostring(dNum), fontSize = 9, fontWeight = (isSel or isToday) and "bold" or "normal", color = fg }),
+        }
+        if #dotKids > 0 then
+          table.insert(cellKids, ui.row({ gap = 1, align = "center" }, dotKids))
+        end
+        table.insert(cells, ui.row({
+          width = 30,
+          height = 13,
+          radius = 4,
+          fill = bg,
+          border = bdr,
+          borderWidth = (not isSel and isToday) and 1 or 0,
+          justify = "center",
+          align = "center",
+          gap = 2,
+          onClick = function() calSelDate = key; calDayPage = 1; render() end,
+        }, cellKids))
+      else
+        table.insert(cells, ui.box({ width = 30, height = 13 }))
+      end
+      curDay += 1
+    end
+    if rowHasDay then
+      table.insert(weekRows, ui.row({ justify = "space_between", align = "center" }, cells))
+    end
+  end
+
+  -- Detalle del día seleccionado
+  local sy, sm, sd = calSelDate:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)$")
+  local selTitle = calSelDate
+  if sy then
+    local sdt = os.date("*t", os.time({ year = tonumber(sy), month = tonumber(sm), day = tonumber(sd), hour = 12 }))
+    selTitle = string.format("%s %d %s", WDAYS_ES[sdt.wday] or "", tonumber(sd), MONTHS_ES[tonumber(sm)]:sub(1, 3):lower())
+  end
+
+  local dayItems = {}
+  for _, ev in gcalEvents do
+    if ev.date == calSelDate then
+      table.insert(dayItems, { kind = "evt", time = tostring(ev.time or ""), text = tostring(ev.summary or "Evento") })
+    end
+  end
+  for _, t in todos do
+    local d = tostring(t.due_date or "")
+    if d == "" and not t.done then d = todayStr end
+    if d == calSelDate then
+      table.insert(dayItems, { kind = "todo", done = t.done, text = tostring(t.text or "") })
+    end
+  end
+
+  local perPage = 3
+  local maxP = math.max(1, math.ceil(#dayItems / perPage))
+  if calDayPage > maxP then calDayPage = maxP end
+  local sIdx = (calDayPage - 1) * perPage + 1
+  local itemRows = {}
+  for i = sIdx, math.min(#dayItems, sIdx + perPage - 1) do
+    local it = dayItems[i]
+    if it.kind == "evt" then
+      table.insert(itemRows, ui.row({ height = 20, paddingH = 5, gap = 5, radius = 6, fill = "#a78bfa22", border = "#a78bfa44", borderWidth = 1, align = "center" }, {
+        ui.label({ text = it.time == "Todo el día" and "Día" or trunc(it.time, 5), fontSize = 9, fontWeight = "bold", color = "#c4b5fd" }),
+        ui.label({ text = trunc(it.text, 24), fontSize = 10, color = "#ede9fe", flexGrow = 1 }),
+      }))
+    else
+      table.insert(itemRows, ui.row({ height = 20, paddingH = 5, gap = 5, radius = 6, fill = "#28b6f618", border = "#28b6f644", borderWidth = 1, align = "center" }, {
+        ui.box({ width = 5, height = 5, radius = 3, fill = it.done and "#22c55e" or "#38bdf8" }),
+        ui.label({ text = trunc(it.text, 26), fontSize = 10, color = it.done and "#64748b" or "#e0f2fe", flexGrow = 1 }),
+      }))
+    end
+  end
+  if #itemRows == 0 then
+    table.insert(itemRows, ui.label({ text = "Sin tareas ni eventos", fontSize = 10, color = "#64748b" }))
+  end
+
+  local gcalOn = noctalia.state.get("cfg_gcal_enabled") == true
+  local gcalCfg = noctalia.state.get("gcal_configured") == true
+
+  return ui.row({ gap = 8, flexGrow = 1 }, {
+    ui.column({ width = leftW, height = 126, paddingH = 8, paddingV = 6, gap = 2, radius = 14, fill = "#12151cff", border = "#ffffff18", borderWidth = 1 }, {
+      ui.row({ height = 18, justify = "space_between", align = "center" }, {
+        ui.button({ glyph = "chevron-left", glyphSize = 10, controlSize = "sm", variant = "ghost", onClick = function()
+          calMonth -= 1
+          if calMonth < 1 then calMonth = 12; calYear -= 1 end
+          render()
+        end }),
+        ui.label({ text = (MONTHS_ES[calMonth] or "") .. " " .. tostring(calYear), fontSize = 10, fontWeight = "bold", color = "#f8fafc" }),
+        ui.button({ glyph = "chevron-right", glyphSize = 10, controlSize = "sm", variant = "ghost", onClick = function()
+          calMonth += 1
+          if calMonth > 12 then calMonth = 1; calYear += 1 end
+          render()
+        end }),
+      }),
+      ui.box({ width = 1, height = 2 }),
+      ui.row({ justify = "space_between", align = "center" }, hdrCells),
+      ui.column({ gap = 1, flexGrow = 1, justify = "center" }, weekRows),
+    }),
+    ui.column({ width = rightW, height = 126, paddingH = 9, paddingV = 7, gap = 4, radius = 14, fill = "#12151cff", border = "#ffffff18", borderWidth = 1 }, {
+      ui.row({ height = 20, justify = "space_between", align = "center" }, {
+        ui.label({ text = selTitle, fontSize = 11, fontWeight = "bold", color = "#f8fafc" }),
+        ui.row({ gap = 2, align = "center" }, {
+          ui.button({ text = "Hoy", controlSize = "sm", variant = "ghost", onClick = function()
+            local t = os.date("*t")
+            calYear = t.year; calMonth = t.month; calSelDate = todayStr; calDayPage = 1; render()
+          end }),
+          gcalOn and gcalCfg and ui.button({ glyph = "refresh", glyphSize = 10, controlSize = "sm", variant = "ghost", tooltip = "Sincronizar Google Calendar", onClick = function() sendService("gcal-sync", "") end })
+            or ui.button({ glyph = "calendar-plus", glyphSize = 10, controlSize = "sm", variant = "ghost", tooltip = "Configurar Google Calendar .ics", onClick = function() activeTab = "settings"; settingsSub = "gcal"; sendService("gcal-status", ""); triggerTabAnim(); render() end }),
+        }),
+      }),
+      ui.column({ gap = 3, flexGrow = 1 }, itemRows),
+      ui.row({ height = 14, justify = "space_between", align = "center" }, {
+        ui.row({ gap = 6, align = "center" }, {
+          ui.row({ gap = 3, align = "center" }, {
+            ui.box({ width = 5, height = 5, radius = 3, fill = "#38bdf8" }),
+            ui.label({ text = "Todo", fontSize = 8, color = "#94a3b8" }),
+          }),
+          ui.row({ gap = 3, align = "center" }, {
+            ui.box({ width = 5, height = 5, radius = 3, fill = "#a78bfa" }),
+            ui.label({ text = gcalCfg and "GCal" or "GCal off", fontSize = 8, color = "#94a3b8" }),
+          }),
+        }),
+        maxP > 1 and ui.row({ gap = 2, align = "center" }, {
+          ui.button({ glyph = "chevron-left", glyphSize = 9, controlSize = "sm", variant = "ghost", onClick = function() if calDayPage > 1 then calDayPage -= 1; render() end end }),
+          ui.label({ text = calDayPage .. "/" .. maxP, fontSize = 8, color = "#64748b" }),
+          ui.button({ glyph = "chevron-right", glyphSize = 9, controlSize = "sm", variant = "ghost", onClick = function() if calDayPage < maxP then calDayPage += 1; render() end end }),
+        }) or ui.label({ text = trunc(tostring(noctalia.state.get("gcal_last_sync") or ""), 8), fontSize = 8, color = "#64748b" }),
+      }),
+    }),
+  })
+end
+
 local function renderWidgets(cardW)
-  local slotA = tostring(noctalia.state.get("cfg_widget_a") or "week")
+  local slotA = tostring(noctalia.state.get("cfg_widget_a") or "system")
   local slotB = tostring(noctalia.state.get("cfg_widget_b") or "water")
+  if slotA == "week" then slotA = "system" end
+  if slotB == "week" then slotB = "system" end
   return ui.row({ gap = 10, flexGrow = 1 }, {
     renderWidgetCard(slotA, cardW, "a"),
     renderWidgetCard(slotB, cardW, "b"),
@@ -844,39 +1128,59 @@ local function renderAsk()
 end
 
 local function renderSettings()
-  local switcher = ui.row({ gap = 5, align = "center" }, {
-    ui.button({ text = "Agua", variant = settingsSub == "water" and "primary" or "ghost", onClick = function() settingsSub = "water"; render() end }),
-    ui.button({ text = "API Key", variant = settingsSub == "key" and "primary" or "ghost", onClick = function() settingsSub = "key"; refreshSecretStatus(); render() end }),
-    ui.button({ text = "Notch", variant = settingsSub == "notch" and "primary" or "ghost", onClick = function() settingsSub = "notch"; render() end }),
-    ui.label({ text = "Persistente", fontSize = 9, color = "#28b6f6", flexGrow = 1 }),
+  local switcher = ui.row({ key = "cfg-switcher", gap = 4, align = "center" }, {
+    ui.button({ key = "cfg-tab-water", text = "Agua", controlSize = "sm", variant = settingsSub == "water" and "primary" or "ghost", onClick = function() settingsSub = "water"; render() end }),
+    ui.button({ key = "cfg-tab-gcal", text = "GCal", controlSize = "sm", variant = settingsSub == "gcal" and "primary" or "ghost", onClick = function() settingsSub = "gcal"; sendService("gcal-status", ""); render() end }),
+    ui.button({ key = "cfg-tab-key", text = "API Key", controlSize = "sm", variant = settingsSub == "key" and "primary" or "ghost", onClick = function() settingsSub = "key"; refreshSecretStatus(); render() end }),
+    ui.button({ key = "cfg-tab-notch", text = "Notch", controlSize = "sm", variant = settingsSub == "notch" and "primary" or "ghost", onClick = function() settingsSub = "notch"; render() end }),
   })
 
   if settingsSub == "water" then
     local curB = tonumber(noctalia.state.get("cfg_water_bottle")) or 750
     local curS = tonumber(noctalia.state.get("cfg_water_sip")) or 250
     local curI = tonumber(noctalia.state.get("cfg_water_interval")) or 25
-    return ui.column({ gap = 4, flexGrow = 1 }, {
+    return ui.column({ key = "cfg-body-water", gap = 4, flexGrow = 1 }, {
       switcher,
-      ui.row({ gap = 4, align = "center" }, {
-        ui.label({ text = "Termo:", fontSize = 10, color = "#94a3b8" }),
-        ui.button({ text = "500", controlSize = "sm", variant = curB == 500 and "primary" or "ghost", onClick = function() setPref("water_bottle_ml", 500) end }),
-        ui.button({ text = "750", controlSize = "sm", variant = curB == 750 and "primary" or "ghost", onClick = function() setPref("water_bottle_ml", 750) end }),
-        ui.button({ text = "1L", controlSize = "sm", variant = curB == 1000 and "primary" or "ghost", onClick = function() setPref("water_bottle_ml", 1000) end }),
-        ui.button({ text = "1.5L", controlSize = "sm", variant = curB == 1500 and "primary" or "ghost", onClick = function() setPref("water_bottle_ml", 1500) end }),
+      ui.row({ key = "cfg-w-bottle", gap = 4, align = "center", justify = "start" }, {
+        ui.label({ key = "cfg-lbl-b", text = "Termo:", fontSize = 10, color = "#94a3b8" }),
+        ui.button({ key = "cfg-b-500", text = "500", controlSize = "sm", variant = curB == 500 and "primary" or "ghost", onClick = function() setPref("water_bottle_ml", 500) end }),
+        ui.button({ key = "cfg-b-750", text = "750", controlSize = "sm", variant = curB == 750 and "primary" or "ghost", onClick = function() setPref("water_bottle_ml", 750) end }),
+        ui.button({ key = "cfg-b-1000", text = "1L", controlSize = "sm", variant = curB == 1000 and "primary" or "ghost", onClick = function() setPref("water_bottle_ml", 1000) end }),
+        ui.button({ key = "cfg-b-1500", text = "1.5L", controlSize = "sm", variant = curB == 1500 and "primary" or "ghost", onClick = function() setPref("water_bottle_ml", 1500) end }),
       }),
-      ui.row({ gap = 4, align = "center" }, {
-        ui.label({ text = "Toma: ", fontSize = 10, color = "#94a3b8" }),
-        ui.button({ text = "150", controlSize = "sm", variant = curS == 150 and "primary" or "ghost", onClick = function() setPref("water_sip_ml", 150) end }),
-        ui.button({ text = "200", controlSize = "sm", variant = curS == 200 and "primary" or "ghost", onClick = function() setPref("water_sip_ml", 200) end }),
-        ui.button({ text = "250", controlSize = "sm", variant = curS == 250 and "primary" or "ghost", onClick = function() setPref("water_sip_ml", 250) end }),
-        ui.button({ text = "300", controlSize = "sm", variant = curS == 300 and "primary" or "ghost", onClick = function() setPref("water_sip_ml", 300) end }),
+      ui.row({ key = "cfg-w-sip", gap = 4, align = "center", justify = "start" }, {
+        ui.label({ key = "cfg-lbl-s", text = "Toma: ", fontSize = 10, color = "#94a3b8" }),
+        ui.button({ key = "cfg-s-150", text = "150", controlSize = "sm", variant = curS == 150 and "primary" or "ghost", onClick = function() setPref("water_sip_ml", 150) end }),
+        ui.button({ key = "cfg-s-200", text = "200", controlSize = "sm", variant = curS == 200 and "primary" or "ghost", onClick = function() setPref("water_sip_ml", 200) end }),
+        ui.button({ key = "cfg-s-250", text = "250", controlSize = "sm", variant = curS == 250 and "primary" or "ghost", onClick = function() setPref("water_sip_ml", 250) end }),
+        ui.button({ key = "cfg-s-300", text = "300", controlSize = "sm", variant = curS == 300 and "primary" or "ghost", onClick = function() setPref("water_sip_ml", 300) end }),
       }),
-      ui.row({ gap = 4, align = "center" }, {
-        ui.label({ text = "Cada: ", fontSize = 10, color = "#94a3b8" }),
-        ui.button({ text = "15m", controlSize = "sm", variant = curI == 15 and "primary" or "ghost", onClick = function() setPref("water_interval_min", 15) end }),
-        ui.button({ text = "25m", controlSize = "sm", variant = curI == 25 and "primary" or "ghost", onClick = function() setPref("water_interval_min", 25) end }),
-        ui.button({ text = "35m", controlSize = "sm", variant = curI == 35 and "primary" or "ghost", onClick = function() setPref("water_interval_min", 35) end }),
-        ui.button({ text = "Probar", glyph = "bell", glyphSize = 11, controlSize = "sm", variant = "ghost", onClick = function() sendService("water-test-notify", "") end }),
+      ui.row({ key = "cfg-w-int", gap = 4, align = "center", justify = "start" }, {
+        ui.label({ key = "cfg-lbl-i", text = "Cada: ", fontSize = 10, color = "#94a3b8" }),
+        ui.button({ key = "cfg-i-15", text = "15m", controlSize = "sm", variant = curI == 15 and "primary" or "ghost", onClick = function() setPref("water_interval_min", 15) end }),
+        ui.button({ key = "cfg-i-25", text = "25m", controlSize = "sm", variant = curI == 25 and "primary" or "ghost", onClick = function() setPref("water_interval_min", 25) end }),
+        ui.button({ key = "cfg-i-35", text = "35m", controlSize = "sm", variant = curI == 35 and "primary" or "ghost", onClick = function() setPref("water_interval_min", 35) end }),
+        ui.button({ key = "cfg-i-test", text = "Probar", glyph = "bell", glyphSize = 11, controlSize = "sm", variant = "ghost", onClick = function() sendService("water-test-notify", "") end }),
+      }),
+    })
+  elseif settingsSub == "gcal" then
+    local gStatus = tostring(noctalia.state.get("gcal_status") or "Sin URL .ics configurada")
+    local gOn = noctalia.state.get("cfg_gcal_enabled") == true
+    return ui.column({ gap = 6, flexGrow = 1 }, {
+      switcher,
+      ui.label({ text = "Google Calendar (.ics en Secret Service) · " .. trunc(gStatus, 34), fontSize = 10, color = "#94a3b8" }),
+      ui.input({
+        key = "v3-gcal-ics-" .. tostring(gcalInputKey),
+        password = true,
+        placeholder = "Pega URL secreta .ics (https://calendar.google.com/…)",
+        onChange = function(val) gcalDraft = val end,
+        onSubmit = function(val) gcalDraft = val; saveGcalUrl() end,
+      }),
+      ui.row({ gap = 5, align = "center" }, {
+        ui.button({ text = "Guardar", glyph = "lock", glyphSize = 10, controlSize = "sm", variant = "primary", onClick = saveGcalUrl }),
+        ui.button({ text = "Sinc.", glyph = "refresh", glyphSize = 10, controlSize = "sm", variant = "ghost", onClick = function() sendService("gcal-sync", "") end }),
+        ui.button({ text = gOn and "ON" or "OFF", controlSize = "sm", variant = gOn and "primary" or "ghost", onClick = function() setPref("enable_google_calendar", gOn and "false" or "true") end }),
+        ui.button({ text = "Borrar", glyph = "trash", glyphSize = 10, controlSize = "sm", variant = "ghost", onClick = function() sendService("gcal-clear", "") end }),
       }),
     })
   elseif settingsSub == "notch" then
@@ -922,8 +1226,9 @@ function render()
   syncState()
   local w, h, cardW = getDims()
   local body
-  if activeTab == "focus" then body = renderFocus()
-  elseif activeTab == "water" then body = renderWater()
+  if activeTab == "calendar" then body = renderCalendar(w)
+  elseif activeTab == "focus" then body = renderFocus(w)
+  elseif activeTab == "water" then body = renderWater(w)
   elseif activeTab == "todo" then body = renderTodo(cardW)
   elseif activeTab == "widgets" then body = renderWidgets(cardW)
   elseif activeTab == "shelf" then body = renderShelfAndClip(cardW)
@@ -946,6 +1251,7 @@ function render()
     ui.row({ height = 28, justify = "space_between", align = "center", gap = 4 }, {
       ui.row({ gap = 2, align = "center" }, {
         tabBtn("media", "music", "Media & Letras"),
+        tabBtn("calendar", "calendar", "Calendario mensual"),
         tabBtn("focus", "clock", "Pomodoro"),
         tabBtn("water", "droplet", "Agua & Termo"),
         tabBtn("todo", "checkbox", "Todo"),
@@ -968,7 +1274,12 @@ noctalia.state.watch("water_ml", function() render() end)
 noctalia.state.watch("water_bottle_rem", function() if activeTab == "water" or activeTab == "widgets" then render() end end)
 noctalia.state.watch("water_next_in_sec", function() if activeTab == "water" or activeTab == "widgets" then render() end end)
 noctalia.state.watch("pomo_remaining", function() if activeTab == "focus" then render() end end)
-noctalia.state.watch("todos_json", function() if activeTab == "todo" or activeTab == "widgets" then render() end end)
+noctalia.state.watch("todos_json", function() if activeTab == "todo" or activeTab == "calendar" or activeTab == "widgets" then render() end end)
+noctalia.state.watch("gcal_events_json", function() if activeTab == "calendar" then render() end end)
+noctalia.state.watch("gcal_status", function() if activeTab == "settings" or activeTab == "calendar" then render() end end)
+noctalia.state.watch("gcal_configured", function() if activeTab == "settings" or activeTab == "calendar" then render() end end)
+noctalia.state.watch("cfg_gcal_enabled", function() if activeTab == "settings" or activeTab == "calendar" then render() end end)
+noctalia.state.watch("sys_json", function() if activeTab == "widgets" then render() end end)
 noctalia.state.watch("shelf_json", function() if activeTab == "shelf" then render() end end)
 noctalia.state.watch("media_json", function() if activeTab == "media" then render() end end)
 noctalia.state.watch("media_lyric", function() if activeTab == "media" then render() end end)

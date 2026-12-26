@@ -11,6 +11,22 @@ local function trunc(s, maxLen)
   return str:sub(1, math.max(1, maxLen - 1)) .. "…"
 end
 
+local function fmtLiters(ml)
+  local v = tonumber(ml) or 0
+  if v % 100 == 0 then
+    return string.format("%.1f", v / 1000)
+  end
+  return string.format("%.2f", v / 1000)
+end
+
+local DAYS_SHORT = { "dom", "lun", "mar", "mié", "jue", "vie", "sáb" }
+
+local function fmtPillClock()
+  local t = os.date("*t")
+  local wd = DAYS_SHORT[t.wday] or "hoy"
+  return string.format("%s %d · %02d:%02d", wd, t.day, t.hour, t.min)
+end
+
 local function fmtTime(sec)
   local s = math.max(0, math.floor(tonumber(sec) or 0))
   return string.format("%02d:%02d", math.floor(s / 60), s % 60)
@@ -63,7 +79,7 @@ function render()
   elseif water.refill_needed then
     statusText = "Termo vacío"
   else
-    statusText = string.format("%.1fL · %s", waterMl / 1000, os.date("%H:%M"))
+    statusText = string.format("%sL · %s", fmtLiters(waterMl), fmtPillClock())
   end
 
   local iconNode = useMascot

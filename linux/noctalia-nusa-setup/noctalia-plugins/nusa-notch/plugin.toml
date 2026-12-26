@@ -1,6 +1,6 @@
 id = "programadorisgod/nusa-notch"
 name = "Nusa Notch"
-version = "0.2.0"
+version = "0.3.0"
 plugin_api = 43
 author = "programadorisgod"
 license = "MIT"
@@ -153,7 +153,7 @@ key = "widget_slot_a"
 type = "string"
 label_key = "settings.widget_slot_a.label"
 description_key = "settings.widget_slot_a.description"
-default = "week"
+default = "system"
 
 [[setting]]
 key = "widget_slot_b"
