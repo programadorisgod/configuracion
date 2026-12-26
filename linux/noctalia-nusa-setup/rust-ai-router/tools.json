@@ -1,0 +1,65 @@
+[
+  {
+    "name": "log_water",
+    "description": "Record water intake in milliliters for the daily hydration tracker.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "amount_ml": { "type": "integer", "description": "Amount of water in milliliters." }
+      },
+      "required": ["amount_ml"]
+    }
+  },
+  {
+    "name": "start_pomodoro",
+    "description": "Start a focus Pomodoro timer session for the given minutes.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "minutes": { "type": "integer", "description": "Duration in minutes (e.g. 25)." }
+      },
+      "required": ["minutes"]
+    }
+  },
+  {
+    "name": "add_todo",
+    "description": "Add a task item to today's todo list.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "task": { "type": "string", "description": "Short task description." }
+      },
+      "required": ["task"]
+    }
+  },
+  {
+    "name": "media_control",
+    "description": "Control current music playback.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "enum": ["toggle", "next", "previous"] }
+      },
+      "required": ["action"]
+    }
+  },
+  {
+    "name": "next_wallpaper",
+    "description": "Switch desktop wallpaper to the next image.",
+    "parameters": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "search_clipboard",
+    "description": "Search clipboard history for a query.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": { "type": "string", "description": "Text to search in clipboard history." }
+      },
+      "required": ["query"]
+    }
+  }
+]

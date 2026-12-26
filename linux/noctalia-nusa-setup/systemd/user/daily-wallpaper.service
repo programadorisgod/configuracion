@@ -1,0 +1,7 @@
+[Unit]
+Description=Rotar wallpaper diario con Noctalia
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/noctalia msg wallpaper-next

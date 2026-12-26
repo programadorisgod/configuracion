@@ -1,0 +1,18 @@
+[package]
+name = "nusa-clip"
+version = "0.1.0"
+edition = "2021"
+description = "Ultra-lightweight Wayland clipboard history daemon + CLI with SQLite WAL, SHA-256 dedup, pinning, image blobs, and fuzzy search."
+
+[dependencies]
+rusqlite = "0.32"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+nucleo-matcher = "0.3"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

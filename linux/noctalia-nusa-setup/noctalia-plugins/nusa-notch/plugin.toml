@@ -1,0 +1,270 @@
+id = "programadorisgod/nusa-notch"
+name = "Nusa Notch"
+version = "0.2.0"
+plugin_api = 43
+author = "programadorisgod"
+license = "MIT"
+dependencies = []
+tags = ["bar", "panel", "service", "launcher", "media", "productivity", "weather"]
+icon = "droplet"
+description = "Notch vivo estilo Nusa v2 para Noctalia: Media MPRIS + LRCLIB, Pomodoro personalizable, Agua con segmentos, Todo, 8 Widgets, Shelf + Clip (Rust), Ask Nusa (Needle 3 → Gemini) y Ajustes cifrados."
+
+[[setting]]
+key = "water_goal_ml"
+type = "int"
+label_key = "settings.water_goal_ml.label"
+description_key = "settings.water_goal_ml.description"
+default = 2000
+min = 500
+max = 6000
+step = 100
+
+[[setting]]
+key = "water_bottle_ml"
+type = "int"
+label_key = "settings.water_bottle_ml.label"
+description_key = "settings.water_bottle_ml.description"
+default = 750
+min = 250
+max = 3000
+step = 50
+
+[[setting]]
+key = "water_sip_ml"
+type = "int"
+label_key = "settings.water_sip_ml.label"
+description_key = "settings.water_sip_ml.description"
+default = 250
+min = 100
+max = 600
+step = 50
+
+[[setting]]
+key = "water_interval_min"
+type = "int"
+label_key = "settings.water_interval_min.label"
+description_key = "settings.water_interval_min.description"
+default = 25
+min = 5
+max = 120
+step = 5
+
+[[setting]]
+key = "water_reminders_enabled"
+type = "bool"
+label_key = "settings.water_reminders_enabled.label"
+description_key = "settings.water_reminders_enabled.description"
+default = true
+
+[[setting]]
+key = "water_active_start"
+type = "int"
+label_key = "settings.water_active_start.label"
+description_key = "settings.water_active_start.description"
+default = 8
+min = 0
+max = 23
+step = 1
+
+[[setting]]
+key = "water_active_end"
+type = "int"
+label_key = "settings.water_active_end.label"
+description_key = "settings.water_active_end.description"
+default = 22
+min = 1
+max = 24
+step = 1
+
+[[setting]]
+key = "focus_minutes"
+type = "int"
+label_key = "settings.focus_minutes.label"
+description_key = "settings.focus_minutes.description"
+default = 25
+min = 5
+max = 90
+step = 5
+
+[[setting]]
+key = "short_break_minutes"
+type = "int"
+label_key = "settings.short_break_minutes.label"
+description_key = "settings.short_break_minutes.description"
+default = 5
+min = 1
+max = 30
+step = 1
+
+[[setting]]
+key = "long_break_minutes"
+type = "int"
+label_key = "settings.long_break_minutes.label"
+description_key = "settings.long_break_minutes.description"
+default = 15
+min = 5
+max = 45
+step = 5
+
+[[setting]]
+key = "latitude"
+type = "string"
+label_key = "settings.latitude.label"
+description_key = "settings.latitude.description"
+default = "4.7110"
+
+[[setting]]
+key = "longitude"
+type = "string"
+label_key = "settings.longitude.label"
+description_key = "settings.longitude.description"
+default = "-74.0721"
+
+[[setting]]
+key = "notch_size"
+type = "string"
+label_key = "settings.notch_size.label"
+description_key = "settings.notch_size.description"
+default = "medium"
+
+[[setting]]
+key = "notch_glass"
+type = "bool"
+label_key = "settings.notch_glass.label"
+description_key = "settings.notch_glass.description"
+default = false
+
+[[setting]]
+key = "enable_mascot"
+type = "bool"
+label_key = "settings.enable_mascot.label"
+description_key = "settings.enable_mascot.description"
+default = false
+
+[[setting]]
+key = "hide_on_fullscreen"
+type = "bool"
+label_key = "settings.hide_on_fullscreen.label"
+description_key = "settings.hide_on_fullscreen.description"
+default = true
+
+[[setting]]
+key = "widget_slot_a"
+type = "string"
+label_key = "settings.widget_slot_a.label"
+description_key = "settings.widget_slot_a.description"
+default = "week"
+
+[[setting]]
+key = "widget_slot_b"
+type = "string"
+label_key = "settings.widget_slot_b.label"
+description_key = "settings.widget_slot_b.description"
+default = "water"
+
+[[setting]]
+key = "enable_google_calendar"
+type = "bool"
+label_key = "settings.enable_google_calendar.label"
+description_key = "settings.enable_google_calendar.description"
+default = false
+
+[[setting]]
+key = "google_calendar_ics_url"
+type = "string"
+label_key = "settings.google_calendar_ics_url.label"
+description_key = "settings.google_calendar_ics_url.description"
+default = ""
+
+[[setting]]
+key = "enable_prayer_times"
+type = "bool"
+label_key = "settings.enable_prayer_times.label"
+description_key = "settings.enable_prayer_times.description"
+default = false
+
+[[setting]]
+key = "ai_confidence_threshold"
+type = "string"
+label_key = "settings.ai_confidence_threshold.label"
+description_key = "settings.ai_confidence_threshold.description"
+default = "0.85"
+
+[[setting]]
+key = "enable_whistle_experimental"
+type = "bool"
+label_key = "settings.enable_whistle_experimental.label"
+description_key = "settings.enable_whistle_experimental.description"
+default = false
+
+[[setting]]
+key = "enable_mirage_experimental"
+type = "bool"
+label_key = "settings.enable_mirage_experimental.label"
+description_key = "settings.enable_mirage_experimental.description"
+default = false
+
+[[setting]]
+key = "notch_expand_on_hover"
+type = "bool"
+label_key = "settings.notch_expand_on_hover.label"
+description_key = "settings.notch_expand_on_hover.description"
+default = true
+
+[[setting]]
+key = "notch_collapse_delay_ms"
+type = "int"
+label_key = "settings.notch_collapse_delay_ms.label"
+description_key = "settings.notch_collapse_delay_ms.description"
+default = 350
+min = 100
+max = 1500
+step = 50
+
+[[service]]
+id = "nusa-service"
+entry = "service.luau"
+
+[[layer]]
+id = "notch_pill"
+entry = "notch_pill.luau"
+layer = "overlay"
+anchors = ["top"]
+exclusive_zone = -1
+keyboard = "none"
+output = "all"
+
+[[layer]]
+id = "notch_expanded"
+entry = "notch_expanded.luau"
+layer = "overlay"
+anchors = ["top"]
+exclusive_zone = -1
+keyboard = "on_demand"
+output = "all"
+
+[[widget]]
+id = "notch"
+entry = "notch.luau"
+
+[[panel]]
+id = "island"
+entry = "panel.luau"
+width = 520
+height = 380
+placement = "attached"
+dismiss_on_outside_click = true
+
+[[launcher_provider]]
+id = "clip"
+entry = "clip_launcher.luau"
+prefix = "clip"
+glyph = "clipboard-list"
+include_in_global_search = false
+
+[[launcher_provider]]
+id = "nusa"
+entry = "nusa_launcher.luau"
+prefix = "nusa"
+glyph = "sparkles"
+include_in_global_search = false
