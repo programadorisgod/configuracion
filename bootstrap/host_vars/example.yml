@@ -1,0 +1,55 @@
+---
+# Plantilla de ejemplo (sin datos personales).
+# Copia a host_vars/local.yml o mantenla en un repo privado separado.
+
+pacman_packages:
+  - obsidian
+  - zed
+  - zoxide
+  - tesseract
+  - tesseract-data-spa
+  - tesseract-data-eng
+  - wl-clipboard
+  - grim
+  - slurp
+  - podman
+  - podman-compose
+  - obs-studio
+  - libreoffice-fresh
+
+flatpak_packages:
+  - app.zen_browser.zen
+  - com.google.Chrome
+  - org.telegram.desktop
+
+storage_mounts:
+  - path: /mnt/data
+    src: "UUID=REPLACE-WITH-YOUR-DISK-UUID"
+    fstype: btrfs
+    opts: "defaults,noatime,compress=zstd,nofail,x-systemd.automount"
+
+storage_symlinks:
+  - src: /mnt/data/universidad
+    dest: "{{ target_home }}/Documentos/universidad"
+
+enable_haswell_vaapi: false
+enable_csr8510_fix: false
+
+configure_zoxide: true
+install_fnm: true
+node_version: "24"
+install_rustup: true
+
+install_cachyos_noctalia: true
+nux_enabled: true
+
+zen_restore_enabled: false
+zen_restore_source: /mnt/data/Backups/latest/zen-profile
+
+backup_sync_enabled: false
+backup_sync_mount_guard: /mnt/data
+backup_sync_dest: /mnt/data/Backups/latest
+backup_sync_schedule: weekly
+backup_sync_paths:
+  - "{{ target_home }}/Documentos/projects"
+backup_sync_zen: true

@@ -1,0 +1,62 @@
+---
+- name: Asegurar ~/.config/fish/conf.d
+  ansible.builtin.file:
+    path: "{{ target_home }}/.config/fish/conf.d"
+    state: directory
+    mode: "0755"
+
+- name: Configurar fnm en fish
+  ansible.builtin.copy:
+    dest: "{{ target_home }}/.config/fish/conf.d/fnm.fish"
+    mode: "0644"
+    content: |
+      # fnm
+      set FNM_PATH "$HOME/.local/share/fnm"
+      if test -d "$FNM_PATH"
+          set -gx PATH "$FNM_PATH" $PATH
+          fnm env --use-on-cd --shell fish | source
+      end
+  when: install_fnm | bool
+
+- name: Configurar rustup en fish
+  ansible.builtin.copy:
+    dest: "{{ target_home }}/.config/fish/conf.d/rustup.fish"
+    mode: "0644"
+    content: |
+      if test -f "$HOME/.cargo/env.fish"
+          source "$HOME/.cargo/env.fish"
+      end
+  when: install_rustup | bool
+
+- name: Configurar zoxide en fish
+  ansible.builtin.copy:
+    dest: "{{ target_home }}/.config/fish/conf.d/zoxide.fish"
+    mode: "0644"
+    content: |
+      # zoxide (smart directory jumper: z / zi)
+      if status is-interactive; and type -q zoxide
+          zoxide init fish | source
+      end
+  when: configure_zoxide | bool
+
+- name: Comprobar si existen ~/.zshrc y ~/.bashrc
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  register: rc_files
+  loop:
+    - "{{ target_home }}/.zshrc"
+    - "{{ target_home }}/.bashrc"
+  when: configure_zoxide | bool
+
+- name: Asegurar zoxide en zsh/bash (solo si los archivos existen)
+  ansible.builtin.blockinfile:
+    path: "{{ item.item }}"
+    marker: "# {mark} ANSIBLE MANAGED: zoxide"
+    block: |
+      if command -v zoxide >/dev/null 2>&1; then
+        eval "$(zoxide init {{ 'zsh' if item.item.endswith('.zshrc') else 'bash' }})"
+      fi
+  loop: "{{ rc_files.results | default([]) }}"
+  when:
+    - configure_zoxide | bool
+    - item.stat.exists | default(false)

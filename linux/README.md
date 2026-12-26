@@ -26,12 +26,7 @@ Entorno actual sobre **CachyOS + Hyprland 0.57.2 (Lua) + Noctalia Shell v5.8.0**
 - Barra superior minimalista Opción C (`workspaces` · pill de **Nux** · `tray` + cápsula `sys` + `session`).
 - Reglas flotantes híbridas, atajos extra, VA-API Haswell (`i965`), toggle `balanced ↔ performance` y rotación diaria de fondos.
 - Paleta opcional `HydeBlue.json` conservando el tema activo `m3-fruit-salad`.
-- **App complementaria separada:** [**Nux** (`programadorisgod/nux`, privado)](https://github.com/programadorisgod/nux) — notch vivo (`644×238`, 9 pestañas), portapapeles Rust (`nux-clip`) y router IA (`nux-ai-router`).
+- **App complementaria separada:** [**Nux** (`programadorisgod/nux`)](https://github.com/programadorisgod/nux) — notch vivo (`644×238`, 9 pestañas), portapapeles Rust (`nux-clip`) y router IA (`nux-ai-router`).
 
-### 4. [omarchy-hyde-blue](omarchy-hyde-blue/README.md) *(Legacy / Referencia)*
-Entorno de escritorio Wayland basado en Hyprland con estética inspirada en HyDE:
-- **Paleta visual**: Acento `#28b6f6` (azul cian) sobre fondo oscuro `#111622`.
-- **Waybar**: Barra modular en islas flotantes con widget de calendario interactivo Layer Shell en Python (`calendar-popup.py`).
-- **Rotación de fondos**: Servicio y timer de systemd para rotar diariamente entre la colección de wallpapers azules incluidos.
-- **Ventanas inteligentes**: Reglas de ventana flotante automática para diálogos, visores y explorador de archivos.
-- **Instalación**: Script ejecutable `install.sh`.
+### 4. [omarchy-hyde-blue (repo legacy archivado)](https://github.com/programadorisgod/omarchy-hyde-blue)
+Configuración anterior de escritorio Wayland/Omarchy conservada únicamente como referencia histórica en su repositorio independiente.

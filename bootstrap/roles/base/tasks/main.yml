@@ -1,0 +1,25 @@
+---
+- name: Instalar paquetes oficiales con pacman
+  become: true
+  community.general.pacman:
+    name: "{{ pacman_packages }}"
+    state: present
+  when: pacman_packages | length > 0
+
+- name: Asegurar repositorio Flathub (si hay Flatpaks configurados)
+  become: true
+  community.general.flatpak_remote:
+    name: flathub
+    state: present
+    flatpakrepo_url: https://dl.flathub.org/repo/flathub.flatpakrepo
+  when:
+    - flatpak_enable_flathub | bool
+    - flatpak_packages | length > 0
+
+- name: Instalar aplicaciones Flatpak
+  become: true
+  community.general.flatpak:
+    name: "{{ flatpak_packages }}"
+    state: present
+    remote: flathub
+  when: flatpak_packages | length > 0

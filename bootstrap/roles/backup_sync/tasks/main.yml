@@ -1,0 +1,40 @@
+---
+- name: Configurar script y timer semanal de respaldo
+  when:
+    - backup_sync_enabled | bool
+    - backup_sync_dest | length > 0
+  block:
+    - name: Asegurar directorios locales para script y unidades systemd
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ target_home }}/.local/bin"
+        - "{{ target_home }}/.config/systemd/user"
+
+    - name: Instalar ~/.local/bin/backup-home.sh
+      ansible.builtin.template:
+        src: backup-home.sh.j2
+        dest: "{{ target_home }}/.local/bin/backup-home.sh"
+        mode: "0755"
+
+    - name: Instalar backup-home.service
+      ansible.builtin.template:
+        src: backup-home.service.j2
+        dest: "{{ target_home }}/.config/systemd/user/backup-home.service"
+        mode: "0644"
+
+    - name: Instalar backup-home.timer
+      ansible.builtin.template:
+        src: backup-home.timer.j2
+        dest: "{{ target_home }}/.config/systemd/user/backup-home.timer"
+        mode: "0644"
+
+    - name: Habilitar e iniciar backup-home.timer (usuario)
+      ansible.builtin.systemd_service:
+        name: backup-home.timer
+        scope: user
+        daemon_reload: true
+        enabled: true
+        state: started

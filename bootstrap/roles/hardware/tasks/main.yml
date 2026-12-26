@@ -1,0 +1,73 @@
+---
+- name: Configurar variables VA-API para Intel Haswell (i965)
+  when: enable_haswell_vaapi | bool
+  block:
+    - name: Asegurar ~/.config/environment.d
+      ansible.builtin.file:
+        path: "{{ target_home }}/.config/environment.d"
+        state: directory
+        mode: "0755"
+
+    - name: Instalar 10-vaapi.conf
+      ansible.builtin.copy:
+        src: "{{ config_repo_root }}/linux/cachyos-noctalia/env/10-vaapi.conf"
+        dest: "{{ target_home }}/.config/environment.d/10-vaapi.conf"
+        mode: "0644"
+
+- name: Gestionar parche Bluetooth csr8510-fix (DKMS)
+  when: enable_csr8510_fix | bool
+  block:
+    - name: Comprobar si el adaptador USB {{ csr8510_usb_id }} está presente
+      ansible.builtin.command: "lsusb -d {{ csr8510_usb_id }}"
+      register: csr8510_usb
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Comprobar estado DKMS actual de csr8510-fix
+      ansible.builtin.command: "dkms status csr8510-fix"
+      register: csr8510_dkms
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: csr8510_usb.rc == 0
+
+    - name: Instalar dependencias de compilación para DKMS
+      become: true
+      community.general.pacman:
+        name:
+          - dkms
+          - base-devel
+          - linux-cachyos-headers
+        state: present
+      when:
+        - csr8510_usb.rc == 0
+        - "'installed' not in (csr8510_dkms.stdout | default(''))"
+
+    - name: Clonar repositorio csr8510-fix
+      ansible.builtin.git:
+        repo: "{{ csr8510_repo }}"
+        dest: "{{ csr8510_clone_dir }}"
+        version: HEAD
+        update: false
+      when:
+        - csr8510_usb.rc == 0
+        - "'installed' not in (csr8510_dkms.stdout | default(''))"
+
+    - name: Instalar módulo DKMS csr8510-fix (si aún no está instalado)
+      become: true
+      ansible.builtin.command:
+        cmd: "bash {{ csr8510_clone_dir }}/install.sh"
+      args:
+        chdir: "{{ csr8510_clone_dir }}"
+      when:
+        - csr8510_usb.rc == 0
+        - "'installed' not in (csr8510_dkms.stdout | default(''))"
+
+    - name: Asegurar bluetooth.service habilitado
+      become: true
+      ansible.builtin.systemd_service:
+        name: bluetooth.service
+        enabled: true
+        state: started
+      when: csr8510_usb.rc == 0

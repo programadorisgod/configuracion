@@ -1,0 +1,82 @@
+---
+- name: Restaurar perfil ligero de Zen Browser (Flatpak)
+  when: zen_restore_enabled | bool
+  block:
+    - name: Verificar si ya existe un perfil restaurado en destino
+      ansible.builtin.stat:
+        path: "{{ zen_flatpak_dir }}/profiles.ini"
+      register: zen_dest_ini
+
+    - name: Comprobar fuente principal y de respaldo
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      register: zen_sources
+      loop:
+        - "{{ zen_restore_source }}"
+        - "{{ zen_restore_fallback_source }}"
+      when: item | length > 0
+
+    - name: Elegir origen disponible del perfil Zen
+      ansible.builtin.set_fact:
+        zen_chosen_src: >-
+          {{
+            (zen_sources.results | default([])
+             | selectattr('stat.exists', 'defined')
+             | selectattr('stat.exists', 'equalto', true)
+             | map(attribute='item') | list | first) | default('')
+          }}
+
+    - name: Asegurar carpeta destino de Zen Flatpak
+      ansible.builtin.file:
+        path: "{{ zen_flatpak_dir }}"
+        state: directory
+        mode: "0700"
+      when:
+        - zen_chosen_src | length > 0
+        - not (zen_dest_ini.stat.exists | default(false))
+
+    - name: Copiar perfil ligero de Zen (sin cachés web ni archivos .corrupt)
+      ansible.builtin.command:
+        cmd: >-
+          rsync -a --no-o --no-g
+          --exclude '*.corrupt'
+          --exclude 'installs.ini'
+          --exclude 'firefox-mpris'
+          --exclude 'storage/default/*'
+          --exclude 'storage/temporary/*'
+          --exclude 'cache2'
+          --exclude 'startupCache'
+          --exclude 'thumbnails'
+          --exclude 'shader-cache'
+          --exclude 'crashes'
+          --exclude 'sessionstore-logs'
+          --exclude 'lock'
+          --exclude '.parentlock'
+          "{{ zen_chosen_src }}/" "{{ zen_flatpak_dir }}/"
+      when:
+        - zen_chosen_src | length > 0
+        - not (zen_dest_ini.stat.exists | default(false))
+      changed_when: true
+
+    - name: Detectar carpeta del perfil principal restaurado
+      ansible.builtin.find:
+        paths: "{{ zen_flatpak_dir }}"
+        file_type: directory
+        recurse: false
+        patterns: "*Default (release)"
+      register: zen_release_dirs
+      when: zen_chosen_src | length > 0
+
+    - name: Ajustar profiles.ini e installs.ini al hash real de Flatpak (si ya existe)
+      ansible.builtin.script:
+        cmd: >-
+          fix_zen_profile.py "{{ zen_flatpak_dir }}"
+          "{{ (zen_release_dirs.files | sort(attribute='path') | first).path | basename }}"
+      args:
+        executable: /usr/bin/python3
+      register: zen_fix_res
+      changed_when: "'UPDATED' in (zen_fix_res.stdout | default(''))"
+      when:
+        - zen_chosen_src | length > 0
+        - (zen_release_dirs.files | default([])) | length > 0
+        - not ansible_check_mode

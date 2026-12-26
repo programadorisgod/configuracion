@@ -1,0 +1,7 @@
+---
+- name: Desplegar configuraciones de CachyOS + Hyprland + Noctalia
+  ansible.builtin.command:
+    cmd: "bash {{ config_repo_root }}/linux/cachyos-noctalia/install.sh{{ ' --dry-run' if ansible_check_mode else '' }}"
+  check_mode: false
+  changed_when: not ansible_check_mode
+  when: install_cachyos_noctalia | bool

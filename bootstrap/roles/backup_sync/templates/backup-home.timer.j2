@@ -1,0 +1,10 @@
+[Unit]
+Description=Ejecución semanal de backup-home.service
+
+[Timer]
+OnCalendar={{ backup_sync_schedule }}
+Persistent=true
+RandomizedDelaySec=15m
+
+[Install]
+WantedBy=timers.target

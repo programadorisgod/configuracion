@@ -1,0 +1,34 @@
+---
+- name: Asegurar puntos de montaje persistentes en /etc/fstab
+  become: true
+  ansible.posix.mount:
+    path: "{{ item.path }}"
+    src: "{{ item.src }}"
+    fstype: "{{ item.fstype | default('btrfs') }}"
+    opts: "{{ item.opts | default('defaults,noatime,compress=zstd,nofail,x-systemd.automount') }}"
+    state: present
+  loop: "{{ storage_mounts }}"
+  when: storage_mounts | length > 0
+
+- name: Recargar systemd si se configuraron montajes
+  become: true
+  ansible.builtin.systemd_daemon_reload:
+  when: storage_mounts | length > 0
+
+- name: Verificar si el origen de cada symlink existe
+  ansible.builtin.stat:
+    path: "{{ item.src }}"
+  register: storage_symlink_stats
+  loop: "{{ storage_symlinks }}"
+  when: storage_symlinks | length > 0
+
+- name: Crear symlinks para carpetas alojadas en disco secundario
+  ansible.builtin.file:
+    src: "{{ item.item.src }}"
+    dest: "{{ item.item.dest }}"
+    state: link
+    force: false
+  loop: "{{ storage_symlink_stats.results | default([]) }}"
+  when:
+    - storage_symlinks | length > 0
+    - item.stat.exists | default(false)

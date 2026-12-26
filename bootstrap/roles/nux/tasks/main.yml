@@ -1,0 +1,24 @@
+---
+- name: Instalar Nux (nux-clip, nux-ai-router y plugin Noctalia)
+  when: nux_enabled | bool
+  block:
+    - name: Asegurar directorio padre de repos locales
+      ansible.builtin.file:
+        path: "{{ nux_clone_dir | dirname }}"
+        state: directory
+        mode: "0755"
+
+    - name: Clonar repositorio público programadorisgod/nux
+      ansible.builtin.git:
+        repo: "{{ nux_repo }}"
+        dest: "{{ nux_clone_dir }}"
+        version: main
+        update: true
+
+    - name: Ejecutar install.sh de Nux
+      ansible.builtin.command:
+        cmd: "bash {{ nux_clone_dir }}/install.sh --phase all{{ ' --dry-run' if ansible_check_mode else '' }}"
+      args:
+        chdir: "{{ nux_clone_dir }}"
+      check_mode: false
+      changed_when: not ansible_check_mode

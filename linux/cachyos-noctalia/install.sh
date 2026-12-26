@@ -24,6 +24,21 @@ run install -m 0644 "$ROOT/hypr/config/inputs.lua" "$HOME/.config/hypr/config/in
 run install -m 0644 "$ROOT/hypr/config/bindings-extra.lua" "$HOME/.config/hypr/config/bindings-extra.lua"
 run install -m 0644 "$ROOT/hypr/config/windowrules-extra.lua" "$HOME/.config/hypr/config/windowrules-extra.lua"
 
+# Asegurar que ~/.config/hypr/hyprland.lua cargue los módulos extra de forma idempotente
+HYPR_MAIN="$HOME/.config/hypr/hyprland.lua"
+if [[ -f "$HYPR_MAIN" ]]; then
+  for mod in config.haswell config.bindings-extra config.windowrules-extra; do
+    line="require(\"${mod}\")"
+    if ! grep -qxF "$line" "$HYPR_MAIN"; then
+      if [[ "$DRY_RUN" -eq 1 ]]; then
+        echo "[dry-run] append '$line' -> $HYPR_MAIN"
+      else
+        printf '\n%s\n' "$line" >> "$HYPR_MAIN"
+      fi
+    fi
+  done
+fi
+
 echo "==> Instalando Noctalia config.toml (Opción C) y paleta opcional HydeBlue"
 run mkdir -p "$HOME/.config/noctalia/palettes"
 run install -m 0644 "$ROOT/noctalia/config.toml" "$HOME/.config/noctalia/config.toml"
@@ -37,4 +52,4 @@ run install -m 0644 "$ROOT/systemd/user/daily-wallpaper.timer" "$HOME/.config/sy
 run systemctl --user daemon-reload
 run systemctl --user enable --now daily-wallpaper.timer
 
-echo "Listo. Para el notch vivo, portapapeles Rust y router IA instala el repo privado: programadorisgod/nux"
+echo "Listo. Para el notch vivo, portapapeles Rust y router IA instala el repo público: programadorisgod/nux"

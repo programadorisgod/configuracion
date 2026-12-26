@@ -1,0 +1,41 @@
+---
+- name: Comprobar si fnm está instalado
+  ansible.builtin.stat:
+    path: "{{ target_home }}/.local/share/fnm/fnm"
+  register: fnm_bin
+  when: install_fnm | bool
+
+- name: Instalar fnm y Node.js {{ node_version }} LTS
+  when:
+    - install_fnm | bool
+    - not (fnm_bin.stat.exists | default(false))
+  block:
+    - name: Descargar e instalar fnm sin tocar shells
+      ansible.builtin.shell: "curl -fsSL https://fnm.vercel.app/install | bash -s -- --skip-shell"
+      args:
+        executable: /bin/bash
+        creates: "{{ target_home }}/.local/share/fnm/fnm"
+
+    - name: Instalar y activar Node.js {{ node_version }} por defecto
+      ansible.builtin.shell: |
+        export PATH="{{ target_home }}/.local/share/fnm:$PATH"
+        fnm install {{ node_version }}
+        fnm default {{ node_version }}
+      args:
+        executable: /bin/bash
+      changed_when: true
+
+- name: Comprobar si rustup está instalado
+  ansible.builtin.stat:
+    path: "{{ target_home }}/.cargo/bin/rustup"
+  register: rustup_bin
+  when: install_rustup | bool
+
+- name: Instalar Rust vía rustup (no interactivo)
+  ansible.builtin.shell: "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path"
+  args:
+    executable: /bin/bash
+    creates: "{{ target_home }}/.cargo/bin/rustup"
+  when:
+    - install_rustup | bool
+    - not (rustup_bin.stat.exists | default(false))

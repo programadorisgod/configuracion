@@ -1,0 +1,24 @@
+---
+- name: Reproducir entorno CachyOS / Arch Linux
+  hosts: local
+  gather_facts: true
+
+  roles:
+    - role: base
+      tags: [base]
+    - role: storage
+      tags: [storage]
+    - role: hardware
+      tags: [hardware]
+    - role: dev
+      tags: [dev]
+    - role: shell
+      tags: [shell]
+    - role: desktop
+      tags: [desktop]
+    - role: nux
+      tags: [nux]
+    - role: zen
+      tags: [zen]
+    - role: backup_sync
+      tags: [backup_sync]

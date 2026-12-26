@@ -1,0 +1,9 @@
+[Unit]
+Description=Respaldo selectivo de proyectos y perfil Zen hacia disco secundario
+{% if backup_sync_mount_guard | length > 0 %}
+ConditionPathIsMountPoint={{ backup_sync_mount_guard }}
+{% endif %}
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/backup-home.sh

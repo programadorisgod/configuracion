@@ -26,8 +26,9 @@ configuracion/
     ├── haswell-optimization/       # Optimizaciones de video VA-API, Zen Browser y PipeWire
     ├── perf-kit/                   # Suite CLI para optimización de kernel, ZRAM y planificador BPF
     ├── cachyos-noctalia/           # Entorno activo (CachyOS + Hyprland Lua + Noctalia Opción C)
-    ├── omarchy-hyde-blue/          # Archivo legacy (Waybar, Walker, Omarchy)
     └── README.md                   # Índice técnico de configuraciones para Linux
+
+bootstrap/                          # Automatización genérica Shell + Ansible local (CachyOS)
 ```
 
 ---
@@ -48,7 +49,8 @@ configuracion/
 ### 🐧 [Linux (Haswell, Perf-Kit & Hyprland)](linux/README.md)
 - **Optimizaciones Haswell**: Ajustes específicos para procesadores Intel de 4ta generación (Intel HD 4600) para decodificación VA-API por hardware en navegadores y PipeWire sin chasquidos.
 - **Linux Performance Kit (`perf-kit`)**: Suite CLI modular para ZRAM (`zstd`), optimizaciones de I/O en Btrfs/SSD, TCP BBR y planificadores `sched_ext` (`scx_bpfland`).
-- **Omarchy Hyde Blue**: Entorno de escritorio Wayland con paleta de color azul cian (`#28b6f6`), barra Waybar flotante con widgets interactivos y fondos de pantalla rotativos.
+- **CachyOS + Noctalia**: Entorno activo sobre Hyprland 0.57.2 (Lua) + Noctalia v5.8.0 (complementado con [**Nux**](https://github.com/programadorisgod/nux)).
+- **Omarchy Hyde Blue (legacy)**: Archivado en [programadorisgod/omarchy-hyde-blue](https://github.com/programadorisgod/omarchy-hyde-blue).
 
 ---
 
@@ -65,11 +67,12 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 
 *(Para instalar automáticamente Alacritty y Zellij si no los tienes: `.\setup.ps1 -InstallPackages`)*
 
-### En Linux
+### En Linux (bootstrap completo con Shell + Ansible)
 ```bash
 git clone https://github.com/programadorisgod/configuracion.git
-cd configuracion/linux
-./perf-kit/bin/perf-kit help
+cd configuracion/bootstrap
+cp host_vars/example.yml host_vars/local.yml   # edita tus paquetes, discos y rutas
+./bootstrap.sh -e @host_vars/local.yml
 ```
 
 ---

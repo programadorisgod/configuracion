@@ -1,0 +1,55 @@
+---
+# Valores por defecto genéricos (sin datos personales ni UUIDs de máquina).
+# Sobrescribe en tu propio archivo host_vars/*.yml o en un repo privado (ej. pc-setup).
+
+target_user: "{{ lookup('env', 'USER') }}"
+target_home: "{{ lookup('env', 'HOME') }}"
+config_repo_root: "{{ playbook_dir | dirname }}"
+
+# Paquetes del sistema (Arch / CachyOS) y Flatpak
+pacman_packages: []
+flatpak_packages: []
+flatpak_enable_flathub: true
+
+# Almacenamiento persistente y enlaces simbólicos
+# Ejemplo:
+# storage_mounts:
+#   - path: /mnt/data
+#     src: "UUID=00000000-0000-0000-0000-000000000000"
+#     fstype: btrfs
+#     opts: "defaults,noatime,compress=zstd,nofail,x-systemd.automount"
+storage_mounts: []
+storage_symlinks: []
+
+# Hardware / GPU / Bluetooth
+enable_haswell_vaapi: false
+enable_csr8510_fix: false
+csr8510_usb_id: "0a12:0001"
+csr8510_repo: "https://github.com/hhsnake/csr8510-fix.git"
+csr8510_clone_dir: "{{ target_home }}/.local/src/csr8510-fix"
+
+# Shell y herramientas de desarrollo
+configure_zoxide: true
+install_fnm: false
+node_version: "24"
+install_rustup: false
+
+# Escritorio y Nux
+install_cachyos_noctalia: false
+nux_enabled: false
+nux_repo: "https://github.com/programadorisgod/nux.git"
+nux_clone_dir: "{{ target_home }}/.local/src/nux"
+
+# Restauración de perfil ligero de Zen Browser (Flatpak)
+zen_restore_enabled: false
+zen_restore_source: ""
+zen_restore_fallback_source: ""
+zen_flatpak_dir: "{{ target_home }}/.var/app/app.zen_browser.zen/.zen"
+
+# Respaldo periódico hacia disco secundario (systemd user timer)
+backup_sync_enabled: false
+backup_sync_mount_guard: ""
+backup_sync_dest: ""
+backup_sync_schedule: "weekly"
+backup_sync_paths: []
+backup_sync_zen: true

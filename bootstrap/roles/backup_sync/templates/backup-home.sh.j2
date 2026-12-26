@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DRY_RUN=""
+if [[ "${1:-}" == "--dry-run" ]]; then
+  DRY_RUN="--dry-run"
+fi
+
+MOUNT_GUARD="{{ backup_sync_mount_guard }}"
+DEST="{{ backup_sync_dest }}"
+
+if [[ -n "$MOUNT_GUARD" ]] && ! mountpoint -q "$MOUNT_GUARD"; then
+  echo "[backup-home] $MOUNT_GUARD no está montado; se omite el respaldo."
+  exit 0
+fi
+
+if [[ -z "$DRY_RUN" ]]; then
+  mkdir -p "$DEST"
+fi
+
+RSYNC_OPTS=(-a --no-o --no-g --delete --human-readable)
+[[ -n "$DRY_RUN" ]] && RSYNC_OPTS+=("--dry-run" "--itemize-changes")
+
+{% for src in backup_sync_paths %}
+if [[ -e "{{ src }}" ]]; then
+  rel_name="$(basename "{{ src }}")"
+  echo "==> Respaldando {{ src }} -> $DEST/$rel_name"
+  rsync "${RSYNC_OPTS[@]}" \
+    --exclude 'node_modules' \
+    --exclude 'target' \
+    --exclude '.venv' \
+    --exclude '__pycache__' \
+    "{{ src }}/" "$DEST/$rel_name/"
+else
+  echo "[aviso] no existe: {{ src }}"
+fi
+{% endfor %}
+
+{% if backup_sync_zen | bool %}
+ZEN_SRC="{{ zen_flatpak_dir }}"
+if [[ -d "$ZEN_SRC" ]]; then
+  echo "==> Respaldando perfil ligero de Zen Browser -> $DEST/zen-profile"
+  rsync "${RSYNC_OPTS[@]}" \
+    --exclude '*.corrupt' \
+    --exclude 'firefox-mpris' \
+    --exclude 'storage/default/*' \
+    --exclude 'storage/temporary/*' \
+    --exclude 'cache2' \
+    --exclude 'startupCache' \
+    --exclude 'thumbnails' \
+    --exclude 'shader-cache' \
+    --exclude 'crashes' \
+    --exclude 'sessionstore-logs' \
+    --exclude 'lock' \
+    --exclude '.parentlock' \
+    "$ZEN_SRC/" "$DEST/zen-profile/"
+fi
+{% endif %}
+
+echo "[backup-home] Completado: $(date -Iseconds)"
