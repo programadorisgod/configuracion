@@ -14,8 +14,13 @@ if command -v pacman >/dev/null 2>&1; then
   fi
 fi
 
-echo "==> Instalando colecciones de Ansible (ansible.posix, community.general)"
-ansible-galaxy collection install ansible.posix community.general --upgrade >/dev/null
+echo "==> Verificando colecciones de Ansible (ansible.posix, community.general)"
+installed_cols="$(ansible-galaxy collection list 2>/dev/null || true)"
+for col in ansible.posix community.general; do
+  if ! grep -qE "^${col}[[:space:]]" <<<"$installed_cols"; then
+    ansible-galaxy collection install "$col"
+  fi
+done
 
 echo "==> Ejecutando playbook principal"
 cd "$ROOT"
