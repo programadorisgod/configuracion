@@ -4,6 +4,20 @@
     - backup_sync_enabled | bool
     - backup_sync_dest | length > 0
   block:
+    - name: Asegurar carpeta destino de respaldos con propietario de usuario
+      become: true
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "{{ target_user }}"
+        group: "{{ target_user }}"
+        mode: "0755"
+      loop:
+        - "{{ backup_sync_dest | dirname }}"
+        - "{{ backup_sync_dest }}"
+      when:
+        - backup_sync_mount_guard | length == 0 or (backup_sync_mount_guard in (ansible_mounts | map(attribute='mount') | list))
+
     - name: Asegurar directorios locales para script y unidades systemd
       ansible.builtin.file:
         path: "{{ item }}"
