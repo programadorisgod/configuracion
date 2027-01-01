@@ -1,6 +1,19 @@
 [accessibility]
 ui_scale = 1.20
 
+[osd]
+position = "bottom_center"
+offset_y = 14
+
+    [osd.kinds]
+    bluetooth = false
+    caffeine = false
+    dnd = false
+    media = false
+    power_profile = false
+    privacy = false
+    wifi = false
+
 [bar.default]
 center = []
 concave_edge_corners = true
