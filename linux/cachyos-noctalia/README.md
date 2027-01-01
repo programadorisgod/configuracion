@@ -4,7 +4,9 @@ Dotfiles activos de sistema operativo para **CachyOS + Hyprland 0.57.2 (Lua) + N
 
 Conserva el estilo y tema activo (`wallpaper m3-fruit-salad`) sin instalar bloatware de `omarchy-on-cachyos`.
 
-> **App complementaria separada:** el notch vivo (`nux`), el daemon de portapapeles en Rust (`nux-clip`) y el router IA (`nux-ai-router` + Cactus `Needle 3`) viven ahora en su propio repositorio privado: **`https://github.com/programadorisgod/nux`**.
+> **App complementaria separada:** el notch vivo (`nux`), el daemon de portapapeles en Rust (`nux-clip`) y el router IA (`nux-ai-router` + Cactus `Needle 3`) viven en **`https://github.com/programadorisgod/nux`**.
+>
+> **Utilidades nativas del S.O.:** `hypr-displays` (configurador gráfico de monitores para Hyprland Lua) vive en **`https://github.com/programadorisgod/linux-apps`**.
 
 ---
 

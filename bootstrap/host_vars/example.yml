@@ -42,6 +42,8 @@ install_rustup: true
 
 install_cachyos_noctalia: true
 nux_enabled: true
+linux_apps_install:
+  - hypr-displays
 
 zen_restore_enabled: false
 zen_restore_source: /mnt/data/Backups/latest/zen-profile

@@ -27,6 +27,7 @@ Entorno actual sobre **CachyOS + Hyprland 0.57.2 (Lua) + Noctalia Shell v5.8.0**
 - Reglas flotantes híbridas, atajos extra, VA-API Haswell (`i965`), toggle `balanced ↔ performance` y rotación diaria de fondos.
 - Paleta opcional `HydeBlue.json` conservando el tema activo `m3-fruit-salad`.
 - **App complementaria separada:** [**Nux** (`programadorisgod/nux`)](https://github.com/programadorisgod/nux) — notch vivo (`644×238`, 9 pestañas), portapapeles Rust (`nux-clip`) y router IA (`nux-ai-router`).
+- **Utilidades nativas separadas:** [**`linux-apps`** (`programadorisgod/linux-apps`)](https://github.com/programadorisgod/linux-apps) — empezando con `hypr-displays` (configurador gráfico de monitores en Rust).
 
 ### 4. [omarchy-hyde-blue (repo legacy archivado)](https://github.com/programadorisgod/omarchy-hyde-blue)
 Configuración anterior de escritorio Wayland/Omarchy conservada únicamente como referencia histórica en su repositorio independiente.

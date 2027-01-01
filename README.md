@@ -49,7 +49,7 @@ bootstrap/                          # Automatización genérica Shell + Ansible 
 ### 🐧 [Linux (Haswell, Perf-Kit & Hyprland)](linux/README.md)
 - **Optimizaciones Haswell**: Ajustes específicos para procesadores Intel de 4ta generación (Intel HD 4600) para decodificación VA-API por hardware en navegadores y PipeWire sin chasquidos.
 - **Linux Performance Kit (`perf-kit`)**: Suite CLI modular para ZRAM (`zstd`), optimizaciones de I/O en Btrfs/SSD, TCP BBR y planificadores `sched_ext` (`scx_bpfland`).
-- **CachyOS + Noctalia**: Entorno activo sobre Hyprland 0.57.2 (Lua) + Noctalia v5.8.0 (complementado con [**Nux**](https://github.com/programadorisgod/nux)).
+- **CachyOS + Noctalia**: Entorno activo sobre Hyprland 0.57.2 (Lua) + Noctalia v5.8.0 (complementado con [**Nux**](https://github.com/programadorisgod/nux) y [**linux-apps**](https://github.com/programadorisgod/linux-apps)).
 - **Omarchy Hyde Blue (legacy)**: Archivado en [programadorisgod/omarchy-hyde-blue](https://github.com/programadorisgod/omarchy-hyde-blue).
 
 ---

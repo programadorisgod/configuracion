@@ -40,6 +40,11 @@ nux_enabled: false
 nux_repo: "https://github.com/programadorisgod/nux.git"
 nux_clone_dir: "{{ target_home }}/.local/src/nux"
 
+# Apps nativas de utilidad (monorepo público linux-apps)
+linux_apps_repo: "https://github.com/programadorisgod/linux-apps.git"
+linux_apps_clone_dir: "{{ target_home }}/.local/src/linux-apps"
+linux_apps_install: []
+
 # Restauración de perfil ligero de Zen Browser (Flatpak)
 zen_restore_enabled: false
 zen_restore_source: ""

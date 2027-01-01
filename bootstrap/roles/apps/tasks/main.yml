@@ -1,0 +1,25 @@
+---
+- name: Instalar apps seleccionadas desde programadorisgod/linux-apps
+  when: linux_apps_install | length > 0
+  block:
+    - name: Asegurar directorio padre de repos locales
+      ansible.builtin.file:
+        path: "{{ linux_apps_clone_dir | dirname }}"
+        state: directory
+        mode: "0755"
+
+    - name: Clonar repositorio público programadorisgod/linux-apps
+      ansible.builtin.git:
+        repo: "{{ linux_apps_repo }}"
+        dest: "{{ linux_apps_clone_dir }}"
+        version: main
+        update: true
+
+    - name: Instalar cada app listada en linux_apps_install
+      ansible.builtin.command:
+        cmd: "bash {{ linux_apps_clone_dir }}/install.sh {{ item }}{{ ' --dry-run' if ansible_check_mode else '' }}"
+      args:
+        chdir: "{{ linux_apps_clone_dir }}"
+      loop: "{{ linux_apps_install }}"
+      check_mode: false
+      changed_when: not ansible_check_mode

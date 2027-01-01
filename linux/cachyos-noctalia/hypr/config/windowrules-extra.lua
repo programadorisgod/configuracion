@@ -32,6 +32,14 @@ hl.window_rule({
     size   = { 960, 600 },
 })
 
+hl.window_rule({
+    name   = "floating-hypr-displays",
+    match  = { class = "^(hypr-displays)$" },
+    float  = true,
+    center = true,
+    size   = { 860, 560 },
+})
+
 -- Animación nativa GPU para Nux (60 FPS, 0% CPU en reposo)
 hl.layer_rule({
     name      = "nux-expanded-motion",

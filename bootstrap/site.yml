@@ -18,6 +18,8 @@
       tags: [desktop]
     - role: nux
       tags: [nux]
+    - role: apps
+      tags: [apps]
     - role: zen
       tags: [zen]
     - role: backup_sync
