@@ -37,6 +37,7 @@ hl.window_rule({
     match  = { class = "^(hypr-displays)$" },
     float  = true,
     center = true,
+    opaque = true,
     size   = { 860, 560 },
 })
 
