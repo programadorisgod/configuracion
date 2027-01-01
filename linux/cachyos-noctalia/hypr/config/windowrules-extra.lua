@@ -48,3 +48,10 @@ hl.layer_rule({
     no_anim   = false,
     animation = "slide top",
 })
+
+hl.layer_rule({
+    name      = "nux-alert-motion",
+    match     = { namespace = "^noctalia-plugin:programadorisgod/nux:notch_alert$" },
+    no_anim   = false,
+    animation = "slide top",
+})
