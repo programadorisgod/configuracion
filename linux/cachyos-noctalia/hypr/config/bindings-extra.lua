@@ -7,6 +7,8 @@ hl.bind("SUPER + SHIFT + P",    hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bi
 
 -- Nux (abre/fija el [[layer]] hover-expandable centrado arriba y Smart OCR)
 hl.bind("SUPER + N",            hl.dsp.exec_cmd("noctalia msg plugin programadorisgod/nux:nux-service all notch-toggle ''"))
+hl.bind("SUPER + SHIFT + N",    hl.dsp.exec_cmd("noctalia msg plugin programadorisgod/nux:nux-service all notch-tab notes"))
+hl.bind("SUPER + ALT + N",      hl.dsp.exec_cmd("noctalia msg plugin programadorisgod/nux:nux-service all note-quick-clip ''"))
 hl.bind("SUPER + ALT + T",      hl.dsp.exec_cmd("noctalia msg plugin programadorisgod/nux:nux-service all ocr ''"))
 
 -- Captura de región garantizada (además de Print)
